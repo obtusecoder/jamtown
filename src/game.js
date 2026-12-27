@@ -35,20 +35,6 @@ const TIPS = {
   81: 'Trains and roadworks. Watch the countdown sign.',
   91: 'The last ten. Two rescues, crossings, no street lights to spare.',
 };
-const ACH = [
-  ['first', 'First rescue', 'Get a vehicle out of the jam'],
-  ['three', 'Clean driving', 'Earn three stars on any level'],
-  ['gap', 'Mind the gap', 'Cross a busy road while the lights are green'],
-  ['ten', 'Warmed up', 'Finish 10 levels'],
-  ['solo', 'Own steam', 'Finish level 10 or later without help'],
-  ['fifteen', 'Star collector', 'Earn 30 stars'],
-  ['all', 'Night shift over', 'Finish 20 levels'],
-  ['perfect', 'Shining bright', 'Earn 60 stars'],
-  ['both', 'Two for one', 'Finish a level with two rescues'],
-  ['week', 'Every day counts', 'Reach a 7-day daily puzzle streak'],
-  ['fifty', 'Half the town', 'Finish 50 levels'],
-  ['hundred', 'Town cleared', 'Finish all 100 levels'],
-];
 // Progression. Everything is earned by playing: nothing here can be bought with real money.
 const PAY = { star: 10, noPress: 5, chapter: 50, medal: 25, daily: 20, streak: 5 }, TOW = 40;
 const VEHICLES = [['auto', 'Suits the level', 0], ['ambulance', 'Ambulance', 0], ['fire engine', 'Fire engine', 0], ['bus', 'Bus', 0], ['police', 'Police car', 100], ['icecream', 'Ice cream van', 150], ['gritter', 'Gritter', 200], ['coastguard', 'Coastguard', 260], ['vintage', 'Vintage engine', 'Crew leader'], ['gold', 'Golden ambulance', 'Town legend']];
@@ -75,7 +61,38 @@ const box = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 const slab = (g, c, x, y, w, h, ins = [3, 1, 1]) => { g.fillStyle = c; for (let i = 0; i < h; i++) { const k = ins[Math.min(i, h - 1 - i)] || 0; g.fillRect(x + k, y + i, w - 2 * k, 1); } };
 // ---------- Saves (this device only) ----------
 const KEY = 'jamtown.v1', FREE = ['auto', 'ambulance', 'fire engine', 'bus', 'std'];
-const fresh = () => ({ v: 1, l: {}, a: {}, m: .45, s: .8, co: 0, tow: 1, own: [], veh: 'auto', paint: 'std', rk: 0, cu: 0, sk: {}, d: { last: 0, n: 0, best: 0, all: 0 } });
+// Achievements: id, name, how to earn it, progress so far, target. Counters live in save.c.
+const threes = () => Object.values(save.l).filter(r => r.s === 3).length, calmly = () => Object.values(save.l).filter(r => r.b).length;
+const chapterBest = f => Math.max(...CHAPTERS.map((_, c) => Array.from({ length: sizeOf(c) }, (_, j) => save.l[firstOf(c) + j]).filter(f).length / sizeOf(c)));
+const ACH_GROUPS = [
+  ['Rescues', [
+    ['first', 'First rescue', 'Get a vehicle out of the jam', () => done() + save.d.all, 1], ['ten', 'Warmed up', 'Finish 10 levels', () => done(), 10], ['all', 'Night shift over', 'Finish 20 levels', () => done(), 20], ['fifty', 'Half the town', 'Finish 50 levels', () => done(), 50], ['hundred', 'Town cleared', 'Finish all 100 levels', () => done(), 100],
+    ['res', 'Busy crew', 'Rescue 100 vehicles, replays included', () => save.c.res, 100], ['chapter', 'Chapter closed', 'Finish every level in a chapter', () => chapterBest(r => r) >= 1 ? 1 : 0, 1], ['tour', 'All weathers', 'Finish a level in all 12 chapters', () => CHAPTERS.filter((_, c) => Array.from({ length: sizeOf(c) }, (_, j) => save.l[firstOf(c) + j]).some(Boolean)).length, 12],
+    ['zebra', 'Look both ways', 'Finish a level with a crossing', () => save.c.zebra, 1], ['cone', 'Mind the hole', 'Finish a level with roadworks', () => save.c.cone, 1], ['train', 'Right on track', 'Finish a level with a railway', () => save.c.train, 1], ['both', 'Two for one', 'Finish a level with two rescues', () => save.c.two, 1], ['both10', 'Double act', 'Finish 10 levels with two rescues', () => save.c.two, 10],
+  ]],
+  ['Stars', [
+    ['three', 'Clean driving', 'Earn three stars on any level', threes, 1], ['three10', 'Top marks', 'Earn three stars on 10 levels', threes, 10], ['three25', 'Smooth operator', 'Earn three stars on 25 levels', threes, 25], ['three50', 'Master planner', 'Earn three stars on 50 levels', threes, 50],
+    ['fifteen', 'Star collector', 'Earn 30 stars', () => stars(), 30], ['perfect', 'Shining bright', 'Earn 60 stars', () => stars(), 60], ['s150', 'Constellation', 'Earn 150 stars', () => stars(), 150], ['s300', 'Every last star', 'Earn all 300 stars', () => stars(), 300],
+    ['flawless', 'Flawless', 'Earn three stars on every level in a chapter', () => chapterBest(r => r?.s === 3) >= 1 ? 1 : 0, 1], ['better', 'Second thoughts', 'Go back and improve your stars on a level', () => save.c.better, 1],
+  ]],
+  ['Driving skill', [
+    ['gap', 'Mind the gap', 'Cross a busy road while the lights are green', () => save.c.green, 1], ['gap10', 'Nerves of steel', 'Do that on 10 levels', () => save.c.green, 10], ['calm10', 'Patient driver', 'Finish 10 busy levels without Stop traffic', calmly, 10], ['calm50', 'Zen driver', 'Finish 50 busy levels without Stop traffic', calmly, 50],
+    ['solo', 'Own steam', 'Finish level 10 or later without help', () => save.c.solo, 1], ['run10', 'On a roll', 'Finish 10 in a row without a hint or tow truck', () => save.c.best, 10], ['wire', 'Down to the wire', 'Finish a level using every move allowed', () => save.c.wire, 1], ['bump', 'Bumper car', 'Bump into traffic 10 times', () => save.c.bump, 10],
+  ]],
+  ['Daily puzzle', [
+    ['day1', 'Fresh start', 'Finish a daily puzzle', () => save.d.all, 1], ['day25', 'Regular', 'Finish 25 daily puzzles', () => save.d.all, 25], ['week', 'Every day counts', 'Reach a 7-day streak', () => save.d.best, 7], ['month', 'Part of the furniture', 'Reach a 30-day streak', () => save.d.best, 30],
+  ]],
+  ['Garage', [
+    ['shop', 'New wheels', 'Unlock a vehicle or paint', () => save.own.length, 1], ['own6', 'Collector', 'Unlock 6 vehicles or paints', () => save.own.length, 6], ['ownall', 'Full garage', 'Unlock every vehicle and paint', () => save.own.length, VEHICLES.length + PAINTS.length - FREE.length],
+    ['tow1', 'Lift off', 'Finish a level using a tow truck', () => save.c.tow, 1], ['boss', 'In charge', 'Reach the rank of Controller', () => save.rk, 5],
+  ]],
+];
+const ACH = ACH_GROUPS.flatMap(g => g[1]);
+const award = () => { // hand out anything newly earned, with its coins
+  const got = ACH.filter(([id, , , val, goal]) => !save.a[id] && val() >= goal); for (const x of got) save.a[x[0]] = 1; save.co += got.length * PAY.medal; return got;
+};
+const COUNTS = ['res', 'zebra', 'cone', 'train', 'two', 'better', 'green', 'solo', 'run', 'best', 'wire', 'bump', 'tow']; // see ACH_GROUPS
+const fresh = () => ({ v: 1, l: {}, a: {}, m: .45, s: .8, co: 0, tow: 1, own: [], veh: 'auto', paint: 'std', rk: 0, cu: 0, sk: {}, c: Object.fromEntries(COUNTS.map(k => [k, 0])), d: { last: 0, n: 0, best: 0, all: 0 } });
 let save = fresh(), saveOK = true;
 const count = (x, d = 0) => Number.isFinite(x) && x >= 0 && x < 1e6 ? x | 0 : d;
 const clean = d => { // accept only what we expect from storage or a pasted code
@@ -89,18 +106,22 @@ const clean = d => { // accept only what we expect from storage or a pasted code
   o.tow = count(d.tow, 1); o.rk = Math.min(RANKS.length - 1, count(d.rk)); if (RANKS[o.rk][0] > st) o.rk = 0;
   const all = [...VEHICLES.map(v => v[0]), ...PAINTS.map(p => p[0])]; if (Array.isArray(d.own)) o.own = [...new Set(d.own.filter(x => all.includes(x)))];
   const has = x => FREE.includes(x) || o.own.includes(x); if (VEHICLES.some(v => v[0] === d.veh) && has(d.veh)) o.veh = d.veh; if (PAINTS.some(p => p[0] === d.paint) && has(d.paint)) o.paint = d.paint;
+  for (const k of COUNTS) o.c[k] = count(d.c?.[k]); for (const [a, k] of [['gap', 'green'], ['both', 'two'], ['solo', 'solo']]) if (o.a[a]) o.c[k] = Math.max(1, o.c[k]);
   o.cu = Math.min(LEVELS.length - 1, count(d.cu)); for (let i = 1; i < LEVELS.length; i++) if (d.sk?.[i]) o.sk[i] = 1; // cu = last level played, sk = levels opened by skipping
   if (d.d) for (const k of ['last', 'n', 'best', 'all']) o.d[k] = count(d.d[k]);
   return o;
 };
-try { save = clean(JSON.parse(localStorage.getItem(KEY))) || save; } catch { }
+try {
+  const raw = localStorage.getItem(KEY); let good = null; try { good = clean(JSON.parse(raw)); } catch (e) { console.warn('Save could not be read', e); }
+  if (good) save = good; else if (raw) localStorage.setItem(KEY + '.unreadable', raw); // never throw away a save we could not read
+} catch { }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); saveOK = true; } catch { saveOK = false; } };
 const done = () => Object.keys(save.l).length, stars = () => Object.values(save.l).reduce((a, r) => a + r.s, 0);
 const open = i => i === 0 || !!save.l[i - 1] || !!save.l[i] || !!save.sk[i], owns = x => FREE.includes(x) || save.own.includes(x);
 function promote() { // give every rank reward the player's stars have reached
   const got = []; while (save.rk < RANKS.length - 1 && stars() >= RANKS[save.rk + 1][0]) { const [, n, r] = RANKS[++save.rk]; save.co += r.co || 0; save.tow += r.tow || 0; if (r.own && !save.own.includes(r.own)) save.own.push(r.own); got.push(`<b>New rank: ${n}.</b> You get ${prize(r)}.`); } return got;
 }
-let gifts = promote(); if (gifts.length) store();
+let gifts = promote(); const late = award(); if (gifts.length || late.length) store(); // late = new achievements an existing save has already earned
 const today = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
 const ahead = n => save.d.last > n + 1; // the clock was once set to a future date, so ignore it
 const didDaily = () => save.d.last >= today() && !ahead(today()), streak = () => today() - save.d.last <= 1 && !ahead(today()) ? save.d.n : 0;
@@ -133,6 +154,7 @@ const sfx = {
   crash() { hiss(0, .5, .9, 300); tone(160, 0, .35, 'sawtooth', .22, 40); },
   train() { for (const f of [311, 392, 466]) { tone(f, 0, .35, 'square', .06); tone(f, .45, .6, 'square', .06); } for (let i = 0; i < 6; i++) hiss(.2 + i * .16, .09, .4, 260); },
   tow() { tone(180, 0, .7, 'sawtooth', .1, 420); hiss(0, .5, .2, 700); }, boom() { hiss(0, .5, .35, 500); tone(120, 0, .25, 'triangle', .2, 50); },
+  medal() { [784, 988, 1175, 1568].forEach((f, i) => { tone(f, i * .09, .3, 'triangle', .3); tone(f * 2, i * .09, .16, 'square', .05); }); },
   win() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, i * .11, .24, 'square', .15)); },
 };
 const CH = [[48, 55, 60, 64], [45, 52, 57, 60], [41, 48, 53, 57], [43, 50, 55, 59]], MEL = [76, 0, 74, 72, 0, 72, 74, 0, 72, 0, 69, 67, 0, 69, 72, 0, 69, 0, 72, 74, 0, 72, 69, 0, 71, 0, 74, 79, 0, 74, 71, 0];
@@ -230,7 +252,7 @@ function paint() { // the fixed background for this level
     if (L.r) { const y = BY + L.r[0] * T; box(g, '#5f564c', 0, y + 2, W, 28); for (let i = 0; i < 2600; i++) box(g, ['#7d7265', '#4b443c', '#988c7c', '#6a6055'][i % 4], half(rnd() * W), y + 2 + half(rnd() * 27), 1, .5 + (i % 3 ? 0 : .5)); for (let x = 1; x < W; x += 8) { box(g, 'rgba(0,0,0,.35)', x + .5, y + 6, 4, 21); box(g, '#6b4d34', x, y + 5, 4, 21); box(g, '#8a6849', x, y + 5, 4, .5); } for (const q of [9, 21]) { box(g, 'rgba(0,0,0,.4)', 0, y + q + 1.5, W, 1); box(g, '#8f999f', 0, y + q, W, 1.5); box(g, '#eef3f5', 0, y + q, W, .5); } }
     for (const [cx, cy] of L.c || []) { const x = BX + cx * T, y = BY + cy * T; round(g, '#2a211a', x + 3, y + 4, 26, 24, 5); round(g, '#4a3827', x + 4, y + 6, 24, 21, 5); for (let i = 0; i < 90; i++) box(g, ['#6b5138', '#392a1d', '#7f6245'][i % 3], x + 5 + half(rnd() * 21), y + 7 + half(rnd() * 18), 1, 1); box(g, '#3f8fd0', x + 7, y + 16, 18, 2.5); box(g, '#8cc6ee', x + 7, y + 16, 18, .5); for (const q of [y + 1.5, y + 25]) { box(g, 'rgba(0,0,0,.4)', x + 3, q + 3, 28, 3); box(g, '#7a1210', x + 2, q, 28, 4.5); box(g, '#f4f4ee', x + 2, q, 28, 3.500); for (let i = 0; i < 28; i += 7) box(g, '#e23a2c', x + 2 + i, q, 3.5, 3.500); } for (const [a, b] of [[2, 8], [23, 8], [2, 17], [23, 17]]) { round(g, 'rgba(0,0,0,.4)', x + a + 1, y + b + 1, 7, 7, 1); round(g, '#d95a12', x + a, y + b, 7, 7, 1); round(g, '#ff8a3a', x + a + 1, y + b + 1, 5, 5, 2.5); round(g, '#fff', x + a + 1.5, y + b + 1.5, 4, 4, 2); round(g, '#ff7a1a', x + a + 2.5, y + b + 2.5, 2, 2, 1); } }
     for (const z of L.z) { const x = BX + z[0] * T, y = BY + z[1] * T; for (let i = 0; i < 4; i++) worn('#f3f4ee', x + 2 + i * 8, y + 2, 4, 28); }
-    for (const [x, y] of [[BX + 2, BY + 176], [BX + 178, BY + 4]]) { round(g, '#15191d', x, y, 12, 6, 1); for (let i = 1; i < 11; i += 2) box(g, '#59626b', x + i, y + 1, 1, 4); }
+    for (const [x, y, cx, cy] of [[BX + 2, BY + 176, 0, 5], [BX + 178, BY + 4, 5, 0]]) { if ([...(L.c || []), ...L.z].some(q => q[0] === cx && q[1] === cy)) continue; round(g, '#15191d', x, y, 12, 6, 1); for (let i = 1; i < 11; i += 2) box(g, '#59626b', x + i, y + 1, 1, 4); }
     if (wet) for (const [x, y, w, h] of PUD) { round(g, 'rgba(150,188,220,.3)', x, y, w, h, h / 2); round(g, 'rgba(190,216,238,.28)', x + 2, y + 1, w - 5, h - 3, (h - 3) / 2); box(g, 'rgba(255,255,255,.4)', x + w * .25, y + 2, w * .25, .5); }
     const S = SHADE[C.fx], plant = (x, y, r) => { g.globalAlpha = .32; round(g, '#0a1020', half(x - r + S[0]), half(y - r + S[1]), r * 2, r * 2, r); g.globalAlpha = 1; trees.push({ x, y, r: r + 2, im: leafy(r, C.fx === 'petal' && rnd() < .6 ? '#e79ab8' : C.fx === 'snow' ? (rnd() < .5 ? '#e4edf3' : '#7fa08c') : mix(C.grass, .85 + rnd() * .3)), p: rnd() * 6 }); };
     for (let x = 8; x < W; x += 25) if (XS.every(hx => Math.abs(x - hx - 16) > 30)) plant(half(x + rnd() * 6), 7 + half(rnd() * 4), 11);
@@ -275,7 +297,7 @@ function begin(title, tip) {
   run++; pos = L.v.map(v => v[3] === 'h' ? v[0] : v[1]); disp = pos.slice(); moves = 0; hist = []; drag = hint = lift = sc = null; hinted = usedLight = towing = false; towed = pressed = 0; sel = -1; gi = 0; hy = pos[0]; hv = 0; bits = []; shake = 0; vel = []; marks = []; hit = null; zf = []; intro = 0; flash = 0; tx = -400; rf = +(train() === 2);
   const s = day ? day.n % 97 : cur; arts = L.v.map((v, j) => ({ ...pick(v[2], j + s * 3), flip: (j * 7 + s) % 2 })); dress();
   cars = []; gaps = [10, 40]; light = { s: 'green', t: 0 }; for (let n = 0; n < 420; n++) traffic(1 / 60); light.t = GREEN;
-  paint(); $('name').textContent = title; $('sub').textContent = theme().name; $('light').hidden = !R.lanes; $('pad').classList.toggle('quiet', !R.lanes); say(tip); state = 'play'; btn = ''; hud();
+  paint(); $('name').textContent = title; $('sub').textContent = theme().name; $('light').hidden = !R.lanes; $('pad').classList.toggle('quiet', !R.lanes); say(tip); state = 'play'; btn = ''; hud(); sidebar();
 }
 const task = () => NH() > 1 ? `Get the ${called(0)} and the ${called(1)} out of the jam.` : `Get the ${called(0)} out of the jam.`;
 function load(i) { day = null; cur = i; L = LEVELS[i]; R = rules(i); begin('Level ' + (i + 1), TIPS[i + 1] || task()); }
@@ -286,7 +308,11 @@ function loadDaily(n = today()) { // the same puzzle for everyone on the same da
 }
 const tows = () => Math.max(0, save.tow - towed);
 const say = t => { $('tip').textContent = t; };
+function goals() { // moves allowed for each star, crossed out once they are out of reach
+  const help = hinted || towed > 0; $('goals').innerHTML = [[3, L.par, help], [2, R.two], [1, R.limit]].map(([n, m, off]) => { const gone = off || moves > m; return `<div${gone ? ' class="gone"' : ''}><span aria-hidden="true">${'★'.repeat(n)}</span><b class="sr">${n} ${n === 1 ? 'star' : 'stars'}: </b>${m} moves${gone ? '<b class="sr"> (missed)</b>' : ''}</div>`; }).join('');
+}
 function hud() {
+  goals();
   $('moves').innerHTML = `${moves} / ${R.limit}<small>moves</small>`; const c = state === 'play' && ready() >= 0; $('go').classList.toggle('ready', c);
   $('go').setAttribute('aria-disabled', !c); $('undo').setAttribute('aria-disabled', !hist.length); $('tow').setAttribute('aria-pressed', towing); $('towN').textContent = `Tow ${tows()}`; $('tow').setAttribute('aria-label', `Tow truck, ${tows()} left`);
 }
@@ -306,7 +332,7 @@ function askHint() {
   if (state !== 'play') return; towing = false; hud();
   if (ready() >= 0) return say(`The ${called(ready())} has a clear path. ${R.lanes ? 'Wait for a red light, then drive out.' : 'Press Drive out.'}`);
   const s = solve(); if (!s) { say('No way out from here. Undo a move or restart.'); return; }
-  hint = s; hinted = true; sfx.tick(); say('Slide the outlined vehicle to the marked spot. Hints cap this level at two stars.');
+  hint = s; hinted = true; goals(); sfx.tick(); say('Slide the outlined vehicle to the marked spot. Hints cap this level at two stars.');
 }
 function tow() { // a tow truck lifts one ordinary vehicle away
   if (state !== 'play') return; if (towing) { towing = false; say('Tow cancelled.'); return hud(); }
@@ -333,21 +359,21 @@ function away() { // the vehicle has crossed the road
 }
 function win() {
   const help = hinted || towed > 0; save.tow = tows(); let s = moves <= L.par ? 3 : moves <= R.two ? 2 : 1; if (help) s = Math.min(2, s);
-  const got = [], pay = []; let coins = 0, best = moves; const earn = (n, t) => { if (n) { coins += n; pay.push(`${t} ${n}`); } };
+  const pay = []; let coins = 0, best = moves, improved = false; const earn = (n, t) => { if (n) { coins += n; pay.push(`${t} ${n}`); } };
   let finished = false;
   if (day) { const n = day.n, d = save.d; if (n > d.last || ahead(n)) { d.n = n - d.last === 1 ? d.n + 1 : 1; d.last = n; d.best = Math.max(d.best, d.n); d.all++; earn(PAY.daily, 'daily puzzle'); earn(PAY.streak * Math.min(7, d.n), `${d.n}-day streak`); } }
   else {
-    const old = save.l[cur], rec = { s: Math.max(s, old?.s || 0), m: Math.min(Math.max(moves, L.par), old?.m || 999) }; if (old?.b || R.lanes && !pressed) rec.b = 1; save.l[cur] = rec; best = rec.m;
+    const old = save.l[cur], rec = { s: Math.max(s, old?.s || 0), m: Math.min(Math.max(moves, L.par), old?.m || 999) }; if (old?.b || R.lanes && !pressed) rec.b = 1; improved = !!old && rec.s > old.s; save.l[cur] = rec; best = rec.m;
     earn((rec.s - (old?.s || 0)) * PAY.star, 'new stars'); if (rec.b && !old?.b) earn(PAY.noPress, 'no Stop traffic');
     const c = chapterOf(cur); finished = !old && Array.from({ length: sizeOf(c) }, (_, i) => save.l[firstOf(c) + i]).every(Boolean); if (finished) earn(PAY.chapter, `${CHAPTERS[c].name} finished`);
   }
-  const a = (id, t) => { if (t && !save.a[id]) { save.a[id] = 1; got.push(ACH.find(x => x[0] === id)[1]); } };
-  a('first', 1); a('three', s === 3); a('gap', R.lanes && !usedLight); a('ten', done() >= 10); a('solo', !day && cur >= 9 && !help); a('fifteen', stars() >= 30); a('all', done() >= 20); a('perfect', stars() >= 60); a('both', NH() > 1); a('week', save.d.n >= 7); a('fifty', done() >= 50); a('hundred', done() >= 100);
-  earn(got.length * PAY.medal, got.length > 1 ? 'achievements' : 'achievement'); save.co += coins; const up = promote(); store();
+  const c = save.c, hit1 = (k, t) => { if (t) c[k]++; };
+  c.res += NH(); hit1('zebra', L.z.length); hit1('cone', L.c); hit1('train', L.r); hit1('two', NH() > 1); hit1('better', improved); hit1('green', R.lanes && !usedLight); hit1('solo', !day && cur >= 9 && !help); hit1('wire', moves >= R.limit); hit1('tow', towed); c.run = help ? 0 : c.run + 1; c.best = Math.max(c.best, c.run);
+  save.co += coins; const up = promote(), got = award(); if (got.length) { coins += got.length * PAY.medal; pay.push(`${got.length > 1 ? 'achievements' : 'achievement'} ${got.length * PAY.medal}`); } store(); sidebar(); announce(got);
   const kinds = Array.from({ length: NH() }, (_, h) => h).map(heroKind); sc = { t: 0, kind: DEST[kinds[0]], n: kinds.length, big: finished, pop: false, end: calm.matches ? .9 : finished ? 4.2 : 3, res: { s, best, got, pay, coins, up, help, finished } }; bits = []; state = 'scene'; say(ARRIVE[sc.kind]);
 }
 function crash(x, y) {
-  state = 'over'; sfx.crash(); if (!calm.matches) shake = .35; for (let i = 0; i < 26; i++) bits.push({ x, y, a: Math.random() * 120 - 60, b: Math.random() * 120 - 60, t: .8, c: ['#e8e8e8', '#b9bec4', '#ffd21f'][i % 3] });
+  state = 'over'; sfx.crash(); save.c.bump++; const got = award(); store(); if (got.length) setTimeout(() => announce(got), 700); if (!calm.matches) shake = .35; for (let i = 0; i < 26; i++) bits.push({ x, y, a: Math.random() * 120 - 60, b: Math.random() * 120 - 60, t: .8, c: ['#e8e8e8', '#b9bec4', '#ffd21f'][i % 3] });
   later('over', 900, 'crash');
 }
 // ---------- Traffic ----------
@@ -500,7 +526,7 @@ function sceneTick(dt) {
   if (sc.t > sc.end) { state = 'won'; later('won', 0, 'won', sc.res); }
 }
 let btn = ''; function buttons() {
-  const n = R.presses - pressed, t = light.s === 'red' ? `Red for ${Math.ceil(light.t)}s` : light.s === 'amber' ? 'Stopping' : light.s === 'wait' ? 'Traffic moving' : n > 0 ? `Stop traffic<small>${n} left</small>` : 'Wait for red';
+  const n = R.presses - pressed, t = light.s === 'red' ? `Red for ${Math.ceil(light.t)}s` : light.s === 'amber' ? 'Stopping' : light.s === 'wait' ? 'Traffic moving' : n > 0 ? `Stop traffic<small>${n} left</small><kbd aria-hidden="true">L</kbd>` : 'Wait for red';
   if (t !== btn) { btn = t; const b = $('light'); b.innerHTML = t; b.dataset.s = light.s; b.setAttribute('aria-disabled', light.s !== 'green' || n <= 0); }
 }
 let last = 0; function loop(t) { const dt = Math.min(.06, (t - last) / 1000 || 0); last = t; if (!paused || state === 'won' || view === 'title' && state === 'play') tick(dt); draw(); buttons(); requestAnimationFrame(loop); }
@@ -510,12 +536,16 @@ const fit = new ResizeObserver(size); fit.observe($('stage'));
 const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
 addEventListener('pointerdown', () => document.body.classList.remove('keys'), true);
 cv.addEventListener('pointerdown', e => {
+  if (e.button) return; if (e.pointerType === 'mouse' && cv.style.cursor === 'grab') cv.style.cursor = 'grabbing';
   audio(); if (state === 'scene' && !paused && sc.t > .4) { sc.t = 99; return; } if (state !== 'play' || paused || drag) return; const [x, y] = at(e), cx = Math.floor((x - BX) / T), cy = Math.floor((y - BY) / T); if (cx < 0 || cy < 0 || cx > 5 || cy > 5) return;
   const i = grid()[cy * 6 + cx]; if (i < 0) return; if (towing) return towAway(i); const out = i < NH() && isClear(i); try { cv.setPointerCapture(e.pointerId); } catch { } sel = -1; const [lo, hi] = range(i);
   drag = { i, id: e.pointerId, from: L.v[i][3] === 'h' ? x : y, base: pos[i], at: pos[i], lo: out ? -1.2 : lo, hi, far: 0 }; if (hi === lo && !out) sfx.bump();
 });
 cv.addEventListener('pointermove', e => { if (!drag || drag.id !== e.pointerId) return; const [x, y] = at(e), d = ((L.v[drag.i][3] === 'h' ? x : y) - drag.from) / T; drag.far = Math.max(drag.far, Math.abs(d)); drag.at = Math.max(drag.lo, Math.min(drag.hi, drag.base + d)); });
-function drop(ok) { const d = drag; drag = null; if (!d || state !== 'play') return; if (d.i < NH() && ok && isClear(d.i) && (d.far < .15 || d.at < .3 && d.base > 0 || d.at < -.2)) { return go(d.i); } const q = Math.max(0, Math.round(d.at)); if (ok && q !== d.base) commit(d.i, q); }
+cv.addEventListener('pointermove', e => { // show what the mouse can pick up
+  if (e.pointerType !== 'mouse') return; const [x, y] = at(e), cx = Math.floor((x - BX) / T), cy = Math.floor((y - BY) / T), i = state === 'play' && cx >= 0 && cy >= 0 && cx < 6 && cy < 6 ? grid()[cy * 6 + cx] : -1; cv.style.cursor = drag ? 'grabbing' : i < 0 ? 'default' : towing ? 'pointer' : 'grab';
+});
+function drop(ok) { if (cv.style.cursor === 'grabbing') cv.style.cursor = 'grab';  const d = drag; drag = null; if (!d || state !== 'play') return; if (d.i < NH() && ok && isClear(d.i) && (d.far < .15 || d.at < .3 && d.base > 0 || d.at < -.2)) { return go(d.i); } const q = Math.max(0, Math.round(d.at)); if (ok && q !== d.base) commit(d.i, q); }
 cv.addEventListener('pointerup', e => { if (drag?.id === e.pointerId) drop(true); }); cv.addEventListener('pointercancel', e => { if (drag?.id === e.pointerId) drop(false); });
 addEventListener('keydown', e => {
   document.body.classList.add('keys');
@@ -532,14 +562,14 @@ addEventListener('keydown', e => {
 });
 function restart() { if (day) loadDaily(day.n); else load(cur); close(); }
 for (const t of ['touchend', 'click']) document.addEventListener(t, audio, { capture: true, passive: true });
-$('undo').onclick = undo; $('hint').onclick = askHint; $('tow').onclick = () => { audio(); tow(); }; $('light').onclick = () => { audio(); press(); }; $('go').onclick = () => { audio(); go(); }; $('pause').onclick = () => { audio(); show('pause'); };
+$('undo').onclick = undo; $('hint').onclick = askHint; $('tow').onclick = () => { audio(); tow(); }; $('light').onclick = () => { audio(); press(); }; $('go').onclick = () => { audio(); go(); }; $('pause').onclick = $('pause2').onclick = () => { audio(); show('pause'); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'play' && !paused) show('pause'); ac?.suspend().catch(() => { }); } else if (ac) ac.resume().catch(() => { }); });
 // ---------- Menus ----------
 const star = on => `<svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path d="M7 1h2v3h1v2h5v2h-2v1h-1v2h1v4h-2v-1H9v-1H7v1H5v1H3v-4h1V9H3V8H1V6h5V4h1z" fill="${on ? '#ffd21f' : '#063468'}" stroke="${on ? '#10202f' : '#cfe3f8'}" stroke-width=".7"/></svg>`;
 const COIN = '<svg class="coin" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#8a5a00"/><circle cx="7.500" cy="7.500" r="6.300" fill="#ffd21f"/><path d="M5 10V6h5v4zM6 8h3" stroke="#8a5a00" stroke-width="1.500" fill="none"/></svg>';
 const purse = () => `<span class="purse">${COIN}${save.co} coins</span>`, thumbs = {};
 const thumb = id => thumbs[id + save.paint] ||= make(64, 128, q => q.drawImage(sprite(id, paintCol(), 2).art, 0, 0)).toDataURL();
-const rankBar = () => { const r = RANKS[save.rk], n = RANKS[save.rk + 1]; return `<div class="rank"><b>${r[1]}</b>${n ? `<div class="bar" role="img" aria-label="${stars()} of ${n[0]} stars to ${n[1]}"><i style="width:${Math.min(100, (stars() - r[0]) / (n[0] - r[0]) * 100)}%"></i></div><span>${n[0] - stars()} more ${n[0] - stars() === 1 ? 'star' : 'stars'} to ${n[1]}: ${prize(n[2])}</span>` : '<span>Top rank. Every reward is yours.</span>'}</div>`; };
+const rankBar = coins => { const r = RANKS[save.rk], n = RANKS[save.rk + 1]; return `<div class="rank"><b>${r[1]}${coins ? `<i class="co">${save.co} coins</i>` : ''}</b>${n ? `<div class="bar" role="img" aria-label="${stars()} of ${n[0]} stars to ${n[1]}"><i style="width:${Math.min(100, (stars() - r[0]) / (n[0] - r[0]) * 100)}%"></i></div><span>${n[0] - stars()} more ${n[0] - stars() === 1 ? 'star' : 'stars'} to ${n[1]}: ${prize(n[2])}</span>` : '<span>Top rank. Every reward is yours.</span>'}</div>`; };
 let view = '', back = 'title', keep, armed = '';
 const next = () => { const todo = i => open(i) && !save.l[i]; for (let i = save.cu; i < LEVELS.length; i++) if (todo(i)) return i; return LEVELS.findIndex((_, i) => !save.l[i]); }; // carry on from the last level played
 const start = i => { save.cu = i; store(); load(i); close(); };
@@ -547,40 +577,63 @@ const canSkip = () => !day && cur < LEVELS.length - 1 && !save.l[cur], skipBtn =
 const KEYS = [['Arrows', 'Choose or slide a vehicle'], ['Enter', 'Pick up or put down'], ['L', 'Stop traffic'], ['G', 'Drive out'], ['U', 'Undo'], ['H', 'Hint'], ['T', 'Tow truck'], ['R', 'Restart'], ['P', 'Pause']];
 const keyList = () => `<div class="keys"><h3>Keyboard</h3><dl>${KEYS.map(([k, d]) => `<div><dt>${k}</dt><dd>${d}</dd></div>`).join('')}</dl></div>`;
 const VIEWS = {
-  title: () => { const n = next(), did = didDaily(), s = streak(); return `<h1>Jam Town</h1>${gifts.length ? `<div class="gift">${gifts.map(x => `<p>${x}</p>`).join('')}</div>` : ''}${rankBar()}<button class="main" data-play="${n < 0 ? 0 : n}">${n < 0 ? 'Play again' : n ? 'Continue level ' + (n + 1) : 'Play'}</button><button id="daily">Daily puzzle<small>${did ? `Done today. Streak: ${s} ${s === 1 ? 'day' : 'days'}` : s ? `Keep your ${s}-day streak going` : 'A new one every day'}</small></button><div class="row"><button data-view="levels">Levels</button><button data-view="garage">Garage</button></div><div class="row"><button data-view="records">Records</button><button data-view="settings">Settings</button></div>`; },
+  title: () => { const n = next(), did = didDaily(), s = streak(); return `<h1>Jam Town</h1>${gifts.length ? `<div class="gift">${gifts.map(x => `<p>${x}</p>`).join('')}</div>` : ''}${rankBar()}<button class="main" data-play="${n < 0 ? 0 : n}">${n < 0 ? 'Play again' : n ? 'Continue level ' + (n + 1) : 'Play'}</button><button id="daily">Daily puzzle<small>${did ? `Done today. Streak: ${s} ${s === 1 ? 'day' : 'days'}` : s ? `Keep your ${s}-day streak going` : 'A new one every day'}</small></button><div class="row"><button data-view="levels">Levels</button><button data-view="garage">Garage</button></div><div class="row"><button data-view="records">Records<small>${won1()} of ${ACH.length} achievements</small></button><button data-view="settings">Settings</button></div>`; },
   levels: () => `<h2>Levels</h2><p>${stars()} of ${LEVELS.length * 3} stars</p>${CHAPTERS.map((c, ci) => { const f = firstOf(ci), n = sizeOf(ci), got = Array.from({ length: n }, (_, i) => save.l[f + i]?.s || 0).reduce((a, b) => a + b, 0); return `<section><h3>${c.name}<span>${got} of ${n * 3} stars</span></h3>${open(f) ? '' : `<button data-chapter="${ci}">Skip to level ${f + 1}</button>`}<div class="lv">${Array.from({ length: n }, (_, j) => { const i = f + j, r = save.l[i]; return open(i) ? `<button data-play="${i}" ${i === cur && !day ? 'data-here' : ''} aria-label="Level ${i + 1}, ${r ? r.s + ' stars, best ' + r.m + ' moves' : 'not finished'}">${i + 1}<span aria-hidden="true">${r ? '★'.repeat(r.s) + '☆'.repeat(3 - r.s) : 'Play'}</span></button>` : `<button class="shut" aria-disabled="true" data-locked="${i}" aria-label="Level ${i + 1}, locked">${i + 1}</button>`; }).join('')}</div></section>`; }).join('')}<div class="foot"><p id="note" role="status"></p><button data-view="back">Back</button></div>`,
   garage: () => { const card = (id, name, cost, pic, on, attr) => { const have = owns(id), rank = typeof cost === 'string'; return `<button class="card" ${attr}="${id}" aria-pressed="${on}" aria-label="${name}, ${on ? 'in use' : have ? 'owned' : rank ? 'reach rank ' + cost : cost + ' coins'}">${pic}<b>${name}</b><span>${on ? 'In use' : have ? 'Use' : rank ? 'Rank: ' + cost : COIN + cost}</span></button>`; };
     return `<h2>Garage</h2><p>${purse()}</p><p>Earn coins from new stars, daily puzzles, achievements and finishing chapters. Nothing here costs real money.</p><h3>Rescue vehicle</h3><div class="cards">${VEHICLES.map(([id, n, c]) => card(id, n, c, id === 'auto' ? '<i class="any">?</i>' : `<img src="${thumb(id)}" alt="">`, save.veh === id, 'data-veh')).join('')}</div><h3>Paint</h3><div class="cards">${PAINTS.map(([id, n, c, p]) => card(id, n, p, `<i class="sw" style="background:${c || 'linear-gradient(90deg,#ffd91c 33%,#1c8ee0 33% 66%,#dc211b 66%)'}"></i>`, save.paint === id, 'data-paint')).join('')}</div><h3>Tow trucks</h3><p>You have ${tows()}. Each one lifts a vehicle out of the way when you are stuck, and is only used up if you finish the level.</p><button id="buytow">Buy a tow truck for ${TOW} coins</button><div class="foot"><p id="note" role="status"></p><button data-view="back">Back</button></div>`; },
-  records: () => `<h2>Records</h2>${rankBar()}<p>${done()} of ${LEVELS.length} levels, ${stars()} of ${LEVELS.length * 3} stars.<br>Daily puzzles done: ${save.d.all}. Best streak: ${save.d.best} ${save.d.best === 1 ? 'day' : 'days'}.</p><p>${done() ? 'Saved on this device only. Your best moves for each level show when you finish it.' : 'Finish a level and your records will show here.'}</p><h3>Achievements, ${PAY.medal} coins each</h3><ul>${ACH.map(([id, n, d]) => `<li class="${save.a[id] ? 'on' : ''}">${star(save.a[id])}<span><b>${n}${save.a[id] ? ', earned' : ''}</b>${d}</span></li>`).join('')}</ul><h3>Ranks</h3><ul>${RANKS.slice(1).map(([s, n, r], i) => `<li class="${save.rk > i ? 'on' : ''}">${star(save.rk > i)}<span><b>${n}, ${s} stars</b>${prize(r)}</span></li>`).join('')}</ul><button data-view="back">Back</button>`,
+  records: () => `<h2>Records</h2>${rankBar()}<p>${done()} of ${LEVELS.length} levels, ${stars()} of ${LEVELS.length * 3} stars.<br>Daily puzzles done: ${save.d.all}. Best streak: ${save.d.best} ${save.d.best === 1 ? 'day' : 'days'}.</p><p>${done() ? 'Saved on this device only. Your best moves for each level show when you finish it.' : 'Finish a level and your records will show here.'}</p><h3>Achievements<span>${won1()} of ${ACH.length}</span></h3><p>Each one is worth ${PAY.medal} coins.</p>${ACH_GROUPS.map(([g, l]) => `<h4>${g}</h4><ul>${l.map(([id, n, d, val, goal]) => { const on = save.a[id], v = Math.min(goal, val()); return `<li class="${on ? 'on' : ''}">${star(on)}<span><b>${n}${on ? ', earned' : ''}</b>${d}${!on && goal > 1 ? `<i class="prog"><i style="width:${v / goal * 100}%"></i></i><small>${v} of ${goal}</small>` : ''}</span></li>`; }).join('')}</ul>`).join('')}<h3>Ranks</h3><ul>${RANKS.slice(1).map(([s, n, r], i) => `<li class="${save.rk > i ? 'on' : ''}">${star(save.rk > i)}<span><b>${n}, ${s} stars</b>${prize(r)}</span></li>`).join('')}</ul><button data-view="back">Back</button>`,
   settings: () => `<h2>Settings</h2><label for="vm">Music<input id="vm" type="range" min="0" max="1" step="0.05" value="${save.m}"></label><label for="vs">Sound effects<input id="vs" type="range" min="0" max="1" step="0.05" value="${save.s}"></label><p>${saveOK ? 'Progress saves by itself on this device. Nothing is sent anywhere.' : 'This browser is blocking saves, so progress will be lost when you close the game. Keep the backup code below.'}</p><button data-view="backup">Back up or restore</button><button data-view="back">Back</button>`,
   backup: () => `<h2>Backup</h2><p>Keep this code somewhere safe. To restore, paste a code over it and press Restore.</p><textarea id="code" aria-label="Backup code" spellcheck="false">${btoa(JSON.stringify(save))}</textarea><p id="note" role="status"></p><div class="row"><button id="copy">Copy code</button><button id="restore">Restore</button></div><button id="wipe">Erase all progress</button><button data-view="settings">Back</button>`,
   pause: () => `<h2>Paused</h2><button class="main" id="resume">Carry on</button><div class="row"><button id="again">Restart level</button><button data-view="levels">Levels</button></div><div class="row"><button data-view="garage">Garage</button><button data-view="settings">Settings</button></div>${skipBtn()}<button data-view="title">Main menu</button>${keyList()}`,
-  won: d => `<h2>${day ? 'Daily done!' : d.finished ? `${theme().name} finished!` : 'Out of the jam!'}</h2><div class="stars" role="img" aria-label="${d.s} of 3 stars">${[1, 2, 3].map(i => star(i <= d.s)).join('')}</div><p>${moves} ${moves === 1 ? 'move' : 'moves'}.${day ? '' : ` Your best is ${d.best}.`}${d.s < 3 ? moves <= L.par ? ' Finish without help for three stars.' : ` Three stars needs ${L.par}.` : ''}</p>${d.coins ? `<p class="earn">${COIN}<b>+${d.coins} coins</b> <span>${d.pay.join(', ')}</span></p>` : ''}${d.got.length ? `<p><b>Achievement:</b> ${d.got.join(', ')}</p>` : ''}${d.up.length ? `<div class="gift">${d.up.map(x => `<p>${x}</p>`).join('')}</div>` : day ? '' : rankBar()}${saveOK ? '' : '<p>This browser is blocking saves, so this result will not be kept.</p>'}${day ? `<button class="main" data-view="title">Main menu</button>` : cur < LEVELS.length - 1 ? `<button class="main" data-play="${cur + 1}">Next level</button>` : done() < LEVELS.length ? `<p>That was the last level, but ${LEVELS.length - done()} you skipped ${LEVELS.length - done() === 1 ? 'is' : 'are'} still waiting.</p><button class="main" data-play="${LEVELS.findIndex((_, i) => !save.l[i])}">Play a skipped level</button>` : '<p>That was the last level. The whole town is moving again.</p>'}<div class="row"><button id="again">Play again</button><button data-view="${d.up.length || day ? 'garage' : 'levels'}">${d.up.length || day ? 'Garage' : 'Levels'}</button></div>`,
+  won: d => `<h2>${day ? 'Daily done!' : d.finished ? `${theme().name} finished!` : 'Out of the jam!'}</h2><div class="stars" role="img" aria-label="${d.s} of 3 stars">${[1, 2, 3].map(i => star(i <= d.s)).join('')}</div><p>${moves} ${moves === 1 ? 'move' : 'moves'}.${day ? '' : ` Your best is ${d.best}.`}${d.s < 3 ? moves <= L.par ? ' Finish without help for three stars.' : ` Three stars needs ${L.par}.` : ''}</p>${d.coins ? `<p class="earn">${COIN}<b>+${d.coins} coins</b> <span>${d.pay.join(', ')}</span></p>` : ''}${medals(d.got)}${d.up.length ? `<div class="gift">${d.up.map(x => `<p>${x}</p>`).join('')}</div>` : day ? '' : rankBar()}${saveOK ? '' : '<p>This browser is blocking saves, so this result will not be kept.</p>'}${day ? `<button class="main" data-view="title">Main menu</button>` : cur < LEVELS.length - 1 ? `<button class="main" data-play="${cur + 1}">Next level</button>` : done() < LEVELS.length ? `<p>That was the last level, but ${LEVELS.length - done()} you skipped ${LEVELS.length - done() === 1 ? 'is' : 'are'} still waiting.</p><button class="main" data-play="${LEVELS.findIndex((_, i) => !save.l[i])}">Play a skipped level</button>` : '<p>That was the last level. The whole town is moving again.</p>'}<div class="row"><button id="again">Play again</button><button data-view="${d.up.length || day ? 'garage' : 'levels'}">${d.up.length || day ? 'Garage' : 'Levels'}</button></div>`,
   crash: () => `<h2>Bump!</h2><p>That was a car in the way. Everyone is fine. Wait for the last car to clear before you drive out.</p><button class="main" id="again">Restart level</button><button id="retry">Keep my moves, retry the crossing</button><button data-view="levels">Levels</button>`,
   moves: () => `<h2>Out of moves</h2><p>The path is still blocked. Take back your last move, or start fresh.</p><button class="main" id="again">Restart level</button><div class="row"><button id="un">Undo last move</button><button data-view="levels">Levels</button></div>${skipBtn()}`,
 };
+const won1 = () => ACH.filter(x => save.a[x[0]]).length;
+const MEDAL = `<svg class="gong" viewBox="0 0 48 56" aria-hidden="true"><path d="M12 30L4 54l9-3 5 5 6-20zM36 30l8 24-9-3-5 5-6-20z" fill="#c8201c"/><circle cx="24" cy="20" r="19" fill="#8a5a00"/><circle cx="24" cy="19" r="17" fill="#ffd21f"/><circle cx="24" cy="19" r="13" fill="#ffe98a"/><path d="M24 8l3.300 7 7.700.900-5.700 5.200 1.500 7.600L24 24.900l-6.800 3.800 1.500-7.600-5.700-5.200 7.700-.900z" fill="#b87400"/></svg>`;
+const medals = got => got.length ? `<div class="medals"><h3>${got.length > 1 ? got.length + ' achievements unlocked!' : 'Achievement unlocked!'}</h3>${got.slice(0, 4).map(([, n, d]) => `<div>${MEDAL}<span><b>${n}</b>${d}</span></div>`).join('')}${got.length > 4 ? `<p>And ${got.length - 4} more, all listed in Records.</p>` : ''}</div>` : '';
+let news = [], airing = false; // banners waiting to be shown
+function announce(got) { if (got.length > 3) news.push([got.length + ' achievements unlocked!', got.slice(0, 3).map(x => x[1]).join(', ') + ' and more. See Records.', got.length]); else for (const x of got) news.push([x[1], x[2], 1]); if (!airing) nextNews(); }
+function nextNews() {
+  const x = news.shift(), t = $('toast'); airing = !!x; if (!x) { t.hidden = true; return; }
+  t.innerHTML = `${MEDAL}<div>${x[2] > 1 ? '' : '<small>Achievement unlocked!</small>'}<b>${x[0]}</b><span>${x[1]}</span></div><em>+${x[2] * PAY.medal}<small>coins</small></em>`; t.hidden = true; void t.offsetWidth; t.hidden = false; sfx.medal(); setTimeout(nextNews, 3800);
+}
+let ask = ''; // a side panel button waiting for a second press, so a slip does not lose a level in progress
+function sidebar() {
+  ask = ''; const c = ch(), f = firstOf(c), n = sizeOf(c), a = Array.from({ length: n }, (_, j) => f + j), got = a.reduce((t, i) => t + (save.l[i]?.s || 0), 0), to = Math.max(0, next()), s = streak();
+  $('side').innerHTML = (day ? `<div><h2>Daily puzzle</h2><p>${didDaily() ? 'Done today.' : 'The same puzzle for everyone today.'} Streak: ${s} ${s === 1 ? 'day' : 'days'}.</p><button data-lv="${to}">Back to level ${to + 1}</button></div>`
+    : `<div><h2>${theme().name}</h2><p>${got} of ${n * 3} stars</p><div class="lv">${a.map(i => { const r = save.l[i], here = i === cur, ok = open(i); return `<button data-lv="${i}" class="${here ? 'here' : ok ? '' : 'shut'}" ${ok ? '' : 'aria-disabled="true"'} ${here ? 'aria-current="true"' : ''} aria-label="Level ${i + 1}, ${r ? r.s + ' stars' : ok ? 'not finished' : 'locked'}">${i + 1}<span aria-hidden="true">${r ? '★'.repeat(r.s) + '☆'.repeat(3 - r.s) : here ? 'Playing' : ok ? 'Play' : 'Locked'}</span></button>`; }).join('')}</div></div>`)
+    + rankBar(1) + `<div class="trio"><button data-go="levels">Levels</button><button data-go="daily" ${day ? 'hidden' : ''}>Daily</button><button data-go="garage">Garage</button></div>`;
+}
+$('side').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; audio(); sfx.tick(); const i = b.dataset.lv === undefined ? -1 : +b.dataset.lv, to = b.dataset.go;
+  if (to === 'levels' || to === 'garage') { back = 'pause'; return show(to); }
+  if (i >= 0 && !open(i)) return say(`Level ${i + 1} is locked. Finish level ${i} first, or skip ahead from Levels.`); if (i === cur && !day) return say('You are playing this level now.');
+  const id = to || 'l' + i; if (state === 'play' && moves && ask !== id) { ask = id; return say(`Press ${to ? 'Daily' : 'level ' + (i + 1)} again to leave this level and lose your moves.`); }
+  if (to) { loadDaily(); close(); } else start(i);
+});
 function show(v, d) {
   if (v === 'back') v = back; else if (['title', 'pause', 'won', 'crash', 'moves'].includes(v)) { back = v; if (d) keep = d; } armed = '';
   view = v; paused = true; drag = null; $('panel').innerHTML = VIEWS[v](d || keep); if (v === 'title' && gifts.length) gifts = []; $('panel').setAttribute('aria-label', $('panel').querySelector('h1,h2').textContent); $('over').hidden = false; $('panel').scrollTop = 0; $('app').inert = true; ($('panel').querySelector('.main') || $('panel').querySelector('button:not([aria-disabled=true]),input')).focus({ preventScroll: true });
   const here = $('panel').querySelector('[data-here]'); if (here) $('panel').scrollTop = here.offsetTop - 180;
 }
-function close() { $('over').hidden = true; $('app').inert = false; paused = false; view = ''; hud(); cv.focus({ preventScroll: true }); if (due) setTimeout(popup, 400); }
+function close() { $('over').hidden = true; $('app').inert = false; paused = false; view = ''; hud(); sidebar(); cv.focus({ preventScroll: true }); if (due) setTimeout(popup, 400); }
 $('panel').addEventListener('input', e => { if (e.target.id === 'vm') save.m = +e.target.value; if (e.target.id === 'vs') { save.s = +e.target.value; } vol(); store(); });
 $('panel').addEventListener('change', e => { if (e.target.id === 'vs') sfx.clear(); });
 function garage(kind, id) { // use what you own, or press twice to buy
   const list = kind === 'veh' ? VEHICLES : PAINTS, it = list.find(x => x[0] === id), cost = it[kind === 'veh' ? 2 : 3], at = $('panel').scrollTop, tell = t => { $('note').textContent = t; };
   const redo = t => { dress(); store(); show('garage'); $('panel').scrollTop = at; tell(t); $('panel').querySelector(`[data-${kind}="${id}"]`).focus({ preventScroll: true }); };
-  if (!owns(id)) { if (typeof cost === 'string') return tell(`Reach the rank of ${cost} to unlock ${it[1]}.`); if (save.co < cost) return tell(`${it[1]} costs ${cost} coins. You need ${cost - save.co} more.`); if (armed !== id) { armed = id; return tell(`Press ${it[1]} again to buy it for ${cost} coins.`); } save.co -= cost; save.own.push(id); sfx.clear(); save[kind] = id; return redo(`${it[1]} is yours, and in use.`); }
+  if (!owns(id)) { if (typeof cost === 'string') return tell(`Reach the rank of ${cost} to unlock ${it[1]}.`); if (save.co < cost) return tell(`${it[1]} costs ${cost} coins. You need ${cost - save.co} more.`); if (armed !== id) { armed = id; return tell(`Press ${it[1]} again to buy it for ${cost} coins.`); } save.co -= cost; save.own.push(id); sfx.clear(); save[kind] = id; announce(award()); return redo(`${it[1]} is yours, and in use.`); }
   save[kind] = id; redo(`${it[1]} is in use.`);
 }
 $('panel').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return; audio(); sfx.tick(); const note = t => { $('note').textContent = t; };
+  const b = e.target.closest('button'); if (!b) return; audio(); sfx.tick(); const note = t => { if ($('note')) $('note').textContent = t; }; // copying finishes later, when this menu may be gone
   if (b.dataset.locked) return note(`Finish level ${b.dataset.locked} first, or skip to the start of a chapter.`); if (b.dataset.play) return start(+b.dataset.play); if (b.dataset.chapter) { const f = firstOf(+b.dataset.chapter); save.sk[f] = 1; return start(f); } if (b.dataset.view) return show(b.dataset.view); if (b.dataset.veh) return garage('veh', b.dataset.veh); if (b.dataset.paint) return garage('paint', b.dataset.paint);
   ({ resume: close, again: restart, skip() { save.sk[cur + 1] = 1; start(cur + 1); }, daily() { loadDaily(); close(); }, un() { undo(); close(); }, retry() { hit = null; marks = []; vel = []; state = 'play'; hv = 0; disp = pos.map((p, i) => p === OUT ? disp[i] : p); bits = []; light = { s: 'green', t: 0 }; cars = []; for (let n = 0; n < 420; n++) traffic(1 / 60); light.t = GREEN; close(); say('Wait for red or stop the traffic. Let the last car clear, then drive out.'); },
     buytow() { if (save.co < TOW) return note(`A tow truck costs ${TOW} coins. You need ${TOW - save.co} more.`); save.co -= TOW; save.tow++; store(); const at = $('panel').scrollTop; show('garage'); $('panel').scrollTop = at; $('note').textContent = `Bought. You have ${tows()}.`; sfx.clear(); $('buytow').focus({ preventScroll: true }); },
     copy() { const t = $('code'); t.select(); (navigator.clipboard?.writeText(t.value) || Promise.reject()).then(() => note('Copied.'), () => note('Copying is blocked here. The code is selected, so use your device’s own copy.')); },
-    restore() { try { const o = clean(JSON.parse(atob($('code').value.trim()))); if (!o) throw 0; save = o; promote(); dress(); store(); vol(); note(`Restored ${done()} levels.`); } catch { note('That code is not complete. Copy the whole code and try again.'); } },
+    restore() { try { const o = clean(JSON.parse(atob($('code').value.trim()))); if (!o) throw 0; save = o; promote(); announce(award()); dress(); store(); vol(); note(`Restored ${done()} levels.`); } catch { note('That code is not complete. Copy the whole code and try again.'); } },
     wipe() { if (armed !== 'wipe') { armed = 'wipe'; b.textContent = 'Press again to erase everything'; return; } save = fresh(); dress(); store(); vol(); armed = ''; $('code').value = btoa(JSON.stringify(save)); b.textContent = 'Erase all progress'; note('Progress erased.'); } })[b.id]?.();
 });
-load(Math.max(0, next())); show('title'); size(); requestAnimationFrame(loop);
+load(Math.max(0, next())); show('title'); announce(late); size(); requestAnimationFrame(loop);
 if (location.hash === '#selftest') window.jam = { get s() { return { state, moves, pos: [...pos], cur, light: light.s, view, pressed, towed, day: day?.n, co: save.co, tow: tows(), rk: save.rk, drag: !!drag }; }, save: () => save, solve, commit: h => commit(h.i, h.q), ready, range, draw, icon: () => { const a = sprite('ambulance', '', 2).art; return make(512, 512, q => { q.imageSmoothingEnabled = false; box(q, '#565b63', 0, 0, 512, 512); box(q, '#fff', 20, 0, 14, 512); box(q, '#fff', 478, 0, 14, 512); q.globalAlpha = .35; q.fillStyle = '#000'; q.fillRect(172, 60, 200, 420); q.globalAlpha = 1; q.drawImage(a, 144, 32, 224, 448); }).toDataURL(); }, load: i => { load(i); close(); }, L: () => L, R: () => R };
