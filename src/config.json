@@ -1,1 +1,5 @@
-{ "syncUrl": "https://jamtown.cloudflare-reshape017.workers.dev" }
+{
+  "name": "Jam Town",
+  "site": "https://obtusecoder.github.io/jamtown/",
+  "syncUrl": "https://jamtown.cloudflare-reshape017.workers.dev"
+}

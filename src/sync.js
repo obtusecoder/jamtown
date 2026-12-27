@@ -53,8 +53,13 @@ async function startSync(code, joining) { // returns an error to show, or nothin
 if (canSync) {
   try { const l = JSON.parse(localStorage.getItem(LINK)); if (l && tidy(l.code || '').length === 16) link = { code: tidy(l.code), at: +l.at || 0 }; } catch { }
   changed = () => { // scramble straight away, so that if the game is closed the update can leave at once
-    if (!link || quiet) return; clearTimeout(timer); timer = setTimeout(sync, 400);
+    if (!link || quiet) return; clearTimeout(timer); timer = setTimeout(sync, 50);
     if (keys) { const text = shared(save), k = keys; seal(text, k).then(data => { if (keys === k && shared(save) === text) packed = { text, data }; }).catch(() => { }); }
   };
   document.addEventListener('visibilitychange', () => document.hidden ? sync(true) : sync()); addEventListener('online', () => sync()); addEventListener('pagehide', () => sync(true));
 }
+addEventListener('storage', e => { // the game is also open in another tab: keep both in step, so neither overwrites the other
+  if (e.key === LINK && !e.newValue && link) return unlink(); if (e.key !== KEY || !e.newValue) return;
+  let other = null; try { other = clean(JSON.parse(e.newValue)); } catch { } if (!other) return;
+  if (!Object.keys(other.l).length && !Object.keys(other.a).length && done()) { save = other; dress(); hud(); sidebar(); if (!$('over').hidden && ['title', 'levels', 'records', 'garage'].includes(view)) show(view); } else adopt(other); // the first case is progress erased there
+});
