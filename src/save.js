@@ -34,8 +34,8 @@ const award = () => { // hand out anything newly earned, with its coins
 };
 const COUNTS = ['res', 'zebra', 'cone', 'train', 'two', 'better', 'green', 'solo', 'wire', 'bump', 'tow', 'used', 'bought']; // things counted per device, see ACH_GROUPS
 // l levels, a achievements, own unlocked items, sk levels opened by skipping, dl days with a finished daily puzzle, k counters for each device,
-// best longest run without help, veh/paint chosen at time vt, cu last level played at time ct, adj corrections carried over from saves made before syncing (no co or tow means none, which is not the same as 0 when combining). m, s and run stay on this device.
-const fresh = () => ({ v: 2, l: {}, a: {}, own: [], sk: {}, dl: {}, k: {}, best: 0, rk: 0, veh: 'auto', paint: 'std', vt: 0, cu: 0, ct: 0, adj: { all: 0, run: 0 }, m: .45, s: .8, run: 0 });
+// best longest run without help, veh/paint chosen at time vt, cu last level played at time ct, adj corrections carried over from saves made before syncing (no co or tow means none, which is not the same as 0 when combining). tu parts of the tutorial seen. m, s, run and tu stay on this device.
+const fresh = () => ({ v: 2, l: {}, a: {}, own: [], sk: {}, dl: {}, k: {}, best: 0, rk: 0, veh: 'auto', paint: 'std', vt: 0, cu: 0, ct: 0, adj: { all: 0, run: 0 }, m: .45, s: .8, run: 0, tu: 0 });
 let save = fresh(), saveOK = true, DEVICE = '';
 try { DEVICE = localStorage.getItem('jamtown.device') || ''; } catch { }
 if (!/^[a-z0-9]{8}$/.test(DEVICE)) { DEVICE = Array.from({ length: 8 }, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.random() * 36 | 0]).join(''); try { localStorage.setItem('jamtown.device', DEVICE); } catch { } }
@@ -53,7 +53,7 @@ const clean = d => { // accept only what we expect from storage, a pasted code o
   const o = fresh();
   for (let i = 0; i < LEVELS.length; i++) { const r = d.l[i]; if (r && r.s >= 1 && r.s <= 3 && r.m >= 0 && r.m < 999) { o.l[i] = { s: r.s | 0, m: Math.max(LEVELS[i].par, r.m | 0) }; if (r.b) o.l[i].b = 1; } }
   for (const [k] of ACH) if (d.a?.[k]) o.a[k] = 1;
-  for (const k of ['m', 's']) if (d[k] >= 0 && d[k] <= 1) o[k] = +d[k];
+  o.tu = count(d.tu) & 3; for (const k of ['m', 's']) if (d[k] >= 0 && d[k] <= 1) o[k] = +d[k];
   const st = starsOf(o); o.rk = Math.min(RANKS.length - 1, count(d.rk)); if (RANKS[o.rk][0] > st) o.rk = 0;
   const all = [...VEHICLES.map(v => v[0]), ...PAINTS.map(p => p[0])]; if (Array.isArray(d.own)) o.own = [...new Set(d.own.filter(x => all.includes(x) && !FREE.includes(x)))].sort();
   const has = x => FREE.includes(x) || o.own.includes(x); if (VEHICLES.some(v => v[0] === d.veh) && has(d.veh)) o.veh = d.veh; if (PAINTS.some(p => p[0] === d.paint) && has(d.paint)) o.paint = d.paint;
@@ -73,7 +73,7 @@ const clean = d => { // accept only what we expect from storage, a pasted code o
   return o;
 };
 const merge = (x, y) => { // combine this device (x) with another (y): the best of both, in any order, any number of times
-  const o = fresh(), max = Math.max; for (const k of ['m', 's', 'run']) o[k] = x[k];
+  const o = fresh(), max = Math.max; for (const k of ['m', 's', 'run', 'tu']) o[k] = x[k];
   for (const i of new Set([...Object.keys(x.l), ...Object.keys(y.l)])) { const p = x.l[i], q = y.l[i]; o.l[i] = p && q ? { s: max(p.s, q.s), m: Math.min(p.m, q.m), ...(p.b || q.b ? { b: 1 } : {}) } : { ...(p || q) }; }
   for (const k of ['a', 'sk', 'dl']) o[k] = { ...x[k], ...y[k] }; o.own = [...new Set([...x.own, ...y.own])].sort(); o.rk = max(x.rk, y.rk); o.best = max(x.best, y.best);
   for (const id of new Set([...Object.keys(x.k), ...Object.keys(y.k)])) { o.k[id] = {}; for (const k of COUNTS) { const n = max(x.k[id]?.[k] || 0, y.k[id]?.[k] || 0); if (n) o.k[id][k] = n; } }

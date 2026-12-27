@@ -2,7 +2,7 @@
 const fs = require('fs'), r = f => fs.readFileSync(f, 'utf8'), f = 'node_modules/@fontsource/';
 const face = (n, w, p) => `@font-face{font-family:"${n}";font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync(fs.existsSync('fonts') ? 'fonts/' + p.split('/').pop() : f + p).toString('base64')}) format("woff2")}`;
 const fonts = face('Pixelify Sans', 700, 'pixelify-sans/files/pixelify-sans-latin-700-normal.woff2') + face('Atkinson Hyperlegible', 400, 'atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2') + face('Atkinson Hyperlegible', 700, 'atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2');
-const js = r('src/game.js').replace('/*SAVE*/', () => r('src/save.js')).replace('/*SYNCJS*/', () => r('src/sync.js')).replace('/*LEVELS*/[]', () => r('src/levels.json').trim()).replace('/*DAILY*/[]', () => r('src/daily.json').trim());
+const js = r('src/game.js').replace('/*SAVE*/', () => r('src/save.js')).replace('/*TOURJS*/', () => r('src/tour.js')).replace('/*SYNCJS*/', () => r('src/sync.js')).replace('/*LEVELS*/[]', () => r('src/levels.json').trim()).replace('/*DAILY*/[]', () => r('src/daily.json').trim());
 const make = url => r('src/index.html').replace('/*FONTS*/', () => fonts).replace('/*CSS*/', () => r('src/style.css')).replace('/*JS*/', () => js.replace("/*SYNC_URL*/''", () => JSON.stringify(url)));
 const config = JSON.parse(r('src/config.json')); // syncUrl: address of the sync server, or "" to leave sync out
 const page = make((process.env.SYNC_URL ?? config.syncUrl).replace(/\/+$/, '')), out = process.env.OUT || 'docs';

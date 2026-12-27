@@ -104,6 +104,14 @@ header h2,#moves{font-size:clamp(32px,5vh,48px)}header p,#moves small{font-size:
 @media(max-width:360px){#panel h1{font-size:42px}}
 .code{font:700 25px/1.3 ui-monospace,Menlo,Consolas,monospace;text-align:center;background:var(--deep);border-radius:10px;padding:14px 6px;user-select:all;-webkit-user-select:all;white-space:nowrap}@media(max-width:380px){.code{font-size:20px}}
 #joinCode{width:100%;min-height:52px;border-radius:10px;border:2px solid #fff;background:var(--deep);color:#fff;font:700 18px ui-monospace,Menlo,Consolas,monospace;text-align:center;text-transform:uppercase}#joinCode::placeholder{color:#8fb0d6}.fine{font-size:15px;color:var(--soft)}
+
+/* tutorial */
+#coach{position:fixed;inset:0;z-index:4}#coach.try{pointer-events:none}
+#ring{position:absolute;border:4px solid var(--sun);border-radius:14px;box-shadow:0 0 0 200vmax rgb(4 26 54/.72);pointer-events:none}
+#card{position:absolute;width:min(350px,100vw - 24px);background:#fff;color:var(--dark);border:3px solid var(--dark);border-radius:16px;padding:14px 16px;display:grid;gap:8px;pointer-events:auto;box-shadow:0 8px 24px rgb(0 0 0/.4)}
+#card h2{font:700 21px/1.15 "Atkinson Hyperlegible",system-ui,sans-serif;margin:0}#card p{margin:0}#card div{display:flex;align-items:center;gap:10px}#card span{font-size:15px;margin-right:auto}#card button{min-height:46px}#card .main{margin-left:auto;min-width:84px}#card span~.main{margin-left:0}
+#card #tourSkip{background:#fff;color:var(--dark);border-color:var(--dark);box-shadow:none;font-weight:400;font-size:16px}#card button:focus-visible{outline-color:#0a4f9c}
+@media(prefers-reduced-motion:no-preference){#coach.try #ring{animation:ringing 1.2s ease-in-out infinite}@keyframes ringing{50%{border-color:#fff}}}
 </style>
 </head><body><div id="app">
 <header><div><h2 id="name">Jam Town</h2><p id="sub"></p></div><div id="moves" class="px" aria-live="off"></div><button id="pause" aria-label="Pause"><svg width="20" height="20" aria-hidden="true"><path d="M3 1h5v18H3zM12 1h5v18h-5z" fill="#fff"/></svg></button></header>
@@ -114,6 +122,7 @@ header h2,#moves{font-size:clamp(32px,5vh,48px)}header p,#moves small{font-size:
 <aside id="side" aria-label="Levels and progress"></aside>
 </div>
 <div id="toast" role="status" hidden></div>
+<div id="coach" hidden><div id="ring"></div><div id="card" role="dialog" aria-describedby="cardText" aria-live="polite"></div></div>
 <div id="over" hidden><div id="panel" role="dialog" aria-modal="true"></div></div>
 <script>{
 // ---------- Level data and text (edit these to change the game) ----------
@@ -379,8 +388,8 @@ const award = () => { // hand out anything newly earned, with its coins
 };
 const COUNTS = ['res', 'zebra', 'cone', 'train', 'two', 'better', 'green', 'solo', 'wire', 'bump', 'tow', 'used', 'bought']; // things counted per device, see ACH_GROUPS
 // l levels, a achievements, own unlocked items, sk levels opened by skipping, dl days with a finished daily puzzle, k counters for each device,
-// best longest run without help, veh/paint chosen at time vt, cu last level played at time ct, adj corrections carried over from saves made before syncing (no co or tow means none, which is not the same as 0 when combining). m, s and run stay on this device.
-const fresh = () => ({ v: 2, l: {}, a: {}, own: [], sk: {}, dl: {}, k: {}, best: 0, rk: 0, veh: 'auto', paint: 'std', vt: 0, cu: 0, ct: 0, adj: { all: 0, run: 0 }, m: .45, s: .8, run: 0 });
+// best longest run without help, veh/paint chosen at time vt, cu last level played at time ct, adj corrections carried over from saves made before syncing (no co or tow means none, which is not the same as 0 when combining). tu parts of the tutorial seen. m, s, run and tu stay on this device.
+const fresh = () => ({ v: 2, l: {}, a: {}, own: [], sk: {}, dl: {}, k: {}, best: 0, rk: 0, veh: 'auto', paint: 'std', vt: 0, cu: 0, ct: 0, adj: { all: 0, run: 0 }, m: .45, s: .8, run: 0, tu: 0 });
 let save = fresh(), saveOK = true, DEVICE = '';
 try { DEVICE = localStorage.getItem('jamtown.device') || ''; } catch { }
 if (!/^[a-z0-9]{8}$/.test(DEVICE)) { DEVICE = Array.from({ length: 8 }, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.random() * 36 | 0]).join(''); try { localStorage.setItem('jamtown.device', DEVICE); } catch { } }
@@ -398,7 +407,7 @@ const clean = d => { // accept only what we expect from storage, a pasted code o
   const o = fresh();
   for (let i = 0; i < LEVELS.length; i++) { const r = d.l[i]; if (r && r.s >= 1 && r.s <= 3 && r.m >= 0 && r.m < 999) { o.l[i] = { s: r.s | 0, m: Math.max(LEVELS[i].par, r.m | 0) }; if (r.b) o.l[i].b = 1; } }
   for (const [k] of ACH) if (d.a?.[k]) o.a[k] = 1;
-  for (const k of ['m', 's']) if (d[k] >= 0 && d[k] <= 1) o[k] = +d[k];
+  o.tu = count(d.tu) & 3; for (const k of ['m', 's']) if (d[k] >= 0 && d[k] <= 1) o[k] = +d[k];
   const st = starsOf(o); o.rk = Math.min(RANKS.length - 1, count(d.rk)); if (RANKS[o.rk][0] > st) o.rk = 0;
   const all = [...VEHICLES.map(v => v[0]), ...PAINTS.map(p => p[0])]; if (Array.isArray(d.own)) o.own = [...new Set(d.own.filter(x => all.includes(x) && !FREE.includes(x)))].sort();
   const has = x => FREE.includes(x) || o.own.includes(x); if (VEHICLES.some(v => v[0] === d.veh) && has(d.veh)) o.veh = d.veh; if (PAINTS.some(p => p[0] === d.paint) && has(d.paint)) o.paint = d.paint;
@@ -418,7 +427,7 @@ const clean = d => { // accept only what we expect from storage, a pasted code o
   return o;
 };
 const merge = (x, y) => { // combine this device (x) with another (y): the best of both, in any order, any number of times
-  const o = fresh(), max = Math.max; for (const k of ['m', 's', 'run']) o[k] = x[k];
+  const o = fresh(), max = Math.max; for (const k of ['m', 's', 'run', 'tu']) o[k] = x[k];
   for (const i of new Set([...Object.keys(x.l), ...Object.keys(y.l)])) { const p = x.l[i], q = y.l[i]; o.l[i] = p && q ? { s: max(p.s, q.s), m: Math.min(p.m, q.m), ...(p.b || q.b ? { b: 1 } : {}) } : { ...(p || q) }; }
   for (const k of ['a', 'sk', 'dl']) o[k] = { ...x[k], ...y[k] }; o.own = [...new Set([...x.own, ...y.own])].sort(); o.rk = max(x.rk, y.rk); o.best = max(x.best, y.best);
   for (const id of new Set([...Object.keys(x.k), ...Object.keys(y.k)])) { o.k[id] = {}; for (const k of COUNTS) { const n = max(x.k[id]?.[k] || 0, y.k[id]?.[k] || 0); if (n) o.k[id][k] = n; } }
@@ -638,7 +647,7 @@ function settle() { // after any change to the board
   else if (moves >= R.limit) { state = 'over'; hud(); later('over', 500, 'moves'); }
   else if (R.limit - moves <= 2) say(`${R.limit - moves} ${R.limit - moves === 1 ? 'move' : 'moves'} left.`);
 }
-function commit(i, q) { if (moves >= R.limit) { sfx.bump(); return say('That was your last move. The path is clear, so drive out.'); } hist.push({ p: pos.slice(), m: moves }); pos[i] = q; moves++; hint = null; sfx.slide(); if (train() === 2 && !railBusy()) sfx.train(); settle(); }
+function commit(i, q) { if (tourMove(i, q)) return; if (moves >= R.limit) { sfx.bump(); return say('That was your last move. The path is clear, so drive out.'); } hist.push({ p: pos.slice(), m: moves }); pos[i] = q; moves++; hint = null; sfx.slide(); if (train() === 2 && !railBusy()) sfx.train(); settle(); tourMoved(); }
 const railBusy = () => { const a = grid(); for (let x = 0; x < 6; x++) if (a[L.r[0] * 6 + x] >= 0) return true; return false; };
 function undo() {
   if (!hist.length || (state !== 'play' && state !== 'over')) { sfx.bump(); if (state === 'play') say('Nothing to undo yet.'); return; }
@@ -668,7 +677,7 @@ function press() { // traffic light button
 function go(h = ready()) {
   if (state !== 'play') return;
   if (h < 0 || !isClear(h)) { sfx.bump(); say('Something is still in the way.'); return; }
-  if (light.s === 'red' || light.s === 'amber') usedLight = true; state = 'go'; towing = false; drag = hint = null; gi = h; hy = disp[h]; hv = 0; hit = null; marks = [{ x: BX + L.v[h][0] * T + 16, y: BY + hy * T + 56, h: 26 }]; sfx.siren(); hud();
+  if (light.s === 'red' || light.s === 'amber') usedLight = true; state = 'go'; endTour(); towing = false; drag = hint = null; gi = h; hy = disp[h]; hv = 0; hit = null; marks = [{ x: BX + L.v[h][0] * T + 16, y: BY + hy * T + 56, h: 26 }]; sfx.siren(); hud();
 }
 function away() { // the vehicle has crossed the road
   hist.push({ p: pos.slice(), m: moves }); pos[gi] = OUT; if (allOut()) return win(); state = 'play'; say(`One out. Now the ${called(1 - gi)}.`); hud(); if (ready() >= 0 || moves >= R.limit) settle();
@@ -846,7 +855,7 @@ let btn = ''; function buttons() {
   if (t !== btn) { btn = t; const b = $('light'); b.innerHTML = t; b.dataset.s = light.s; b.setAttribute('aria-disabled', light.s !== 'green' || n <= 0); }
 }
 let last = 0; function loop(t) { const dt = Math.min(.06, (t - last) / 1000 || 0); last = t; if (!paused || state === 'won' || view === 'title' && state === 'play') tick(dt); draw(); buttons(); requestAnimationFrame(loop); }
-function size() { const r = $('stage').getBoundingClientRect(), s = Math.max(.6, Math.min((r.width - 8) / W, (r.height - 14) / H)); k = Math.max(1, Math.min(5, Math.ceil(s * (devicePixelRatio || 1)))); cv.width = W * k; cv.height = H * k; cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px'; }
+function size() { const r = $('stage').getBoundingClientRect(), s = Math.max(.6, Math.min((r.width - 8) / W, (r.height - 14) / H)); k = Math.max(1, Math.min(5, Math.ceil(s * (devicePixelRatio || 1)))); cv.width = W * k; cv.height = H * k; cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px'; placeStep(); }
 const fit = new ResizeObserver(size); fit.observe($('stage'));
 // ---------- Touch, mouse and keyboard ----------
 const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
@@ -867,7 +876,7 @@ addEventListener('keydown', e => {
   document.body.classList.add('keys');
   if (e.ctrlKey || e.metaKey || e.altKey) return; const K = e.key;
   if (!$('over').hidden) { if (K === 'Escape') { if (view === 'pause') close(); else if (['levels', 'garage', 'records', 'settings'].includes(view)) show('back'); else if (view === 'backup' || view === 'sync') show('settings'); } if (K === 'Tab') { const f = [...$('panel').querySelectorAll('button,input,textarea')], a = document.activeElement; if (e.shiftKey ? a === f[0] : a === f.at(-1)) { e.preventDefault(); (e.shiftKey ? f.at(-1) : f[0]).focus(); } } return; }
-  const act = { l: press, g: go, u: undo, h: askHint, t: tow, r: restart, p: () => show('pause') }[K.toLowerCase()]; if (act) { audio(); e.preventDefault(); return act(); }
+  if (tourKey(e, K)) return; const act = { l: press, g: go, u: undo, h: askHint, t: tow, r: restart, p: () => show('pause') }[K.toLowerCase()]; if (act) { audio(); e.preventDefault(); return act(); }
   if (K === 'Escape') { if (drag) { drag = null; return; } return show('pause'); }
   if (document.activeElement !== cv || state !== 'play') return; const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[K];
   if (dir) {
@@ -879,7 +888,57 @@ addEventListener('keydown', e => {
 function restart() { if (day) loadDaily(day.n); else load(cur); close(); }
 for (const t of ['touchend', 'click']) document.addEventListener(t, audio, { capture: true, passive: true });
 $('undo').onclick = undo; $('hint').onclick = askHint; $('tow').onclick = () => { audio(); tow(); }; $('light').onclick = () => { audio(); press(); }; $('go').onclick = () => { audio(); go(); }; $('pause').onclick = $('pause2').onclick = () => { audio(); show('pause'); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'play' && !paused) show('pause'); ac?.suspend().catch(() => { }); } else if (ac) ac.resume().catch(() => { }); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'play' && !paused && !tour) show('pause'); ac?.suspend().catch(() => { }); } else if (ac) ac.resume().catch(() => { }); });
+// ---------- Tutorial: shown the first time level 1 is played, and a card the first time Stop traffic appears ----------
+// save.tu remembers what has been seen (1 = level 1, 2 = Stop traffic). It stays on this device.
+const TOUR = [
+  { at: () => boardBox(...cellBox(0, pos[0])), title: 'Welcome to Jam Town', text: () => `This is your ${called(0)}. It is stuck in a jam. Your job is to get it out at the top.` },
+  { at: () => { const [x, y, , h] = cellBox(hint.i, 0); return boardBox(x, y, (pos[hint.i] + L.v[hint.i][2]) * T, h); }, title: 'Slide it away', do: 'slide', text: () => document.body.classList.contains('keys') ? 'This long bus is in the way. Press Enter to pick it up, the left arrow twice, then Enter to put it down.' : 'This long bus is in the way. Drag it left, as far as it will go.' },
+  { at: () => $('moves'), title: 'Moves', text: () => `Each slide is one move. You have ${R.limit} on this level. Using fewer earns more stars, up to three.` },
+  { at: () => $('undo'), title: 'Undo', text: () => 'Takes back your last move. Use it as often as you like.' },
+  { at: () => $('hint'), title: 'Hint', text: () => 'Shows you a good move when you are stuck. Hints are free, but you can only get two stars on that level.' },
+  { at: () => $('tow'), title: 'Tow truck', text: () => `Lifts one vehicle out of your way. You have ${tows()}. Get more with coins in the Garage. You can only get two stars if you use one.` },
+  { at: () => $('pause2').offsetWidth ? $('pause2') : $('pause'), title: 'Pause', text: () => 'Stops the game. You can restart, pick another level, visit the Garage or change the sound here.' },
+  { at: () => $('go'), title: 'Drive out', do: 'go', text: () => `The path is clear, so this button is ready. Press it to drive the ${called(0)} out!` },
+];
+const TOUR_ROAD = [{ at: () => $('light'), title: 'Stop traffic', text: () => `There are cars on the road now. They stop when their light turns red, and then you can drive out. Wait for that, or press this to stop them sooner. You get ${R.presses} ${R.presses === 1 ? 'press' : 'presses'} on this level.` }];
+let tour = null; // { steps, n, bit } while a tutorial is on screen
+const boardBox = (x, y, w, h) => { const r = cv.getBoundingClientRect(), s = r.width / W; return { left: r.left + x * s, top: r.top + y * s, width: w * s, height: h * s }; };
+const seenRoad = () => save.tu & 2 || Object.keys(save.l).some(i => rules(+i).lanes) || dailies() > 0;
+function offerTour() { // called whenever a level comes on screen
+  if (tour || state !== 'play' || moves) return;
+  if (!day && cur === 0 && !(save.tu & 1) && !save.l[0]) startTour(TOUR, 1); else if (R.lanes && !seenRoad()) startTour(TOUR_ROAD, 2);
+}
+function startTour(steps, bit) { tour = { steps, bit, n: 0 }; paused = bit === 2; showStep(); }
+const only = el => { for (const e of [document.querySelector('header'), $('stage'), $('side'), ...$('pad').children]) e.inert = !!el && e !== el; }; // leave one thing usable
+function showStep() {
+  const s = tour.steps[tour.n], last = tour.n === tour.steps.length - 1; tour.wait = false; if (s.do === 'slide') hint = solve();
+  $('app').inert = !s.do; only(s.do === 'slide' ? $('stage') : s.do ? $('go') : null); $('coach').className = s.do ? 'try' : '';
+  $('card').innerHTML = `<h2>${s.title}</h2><p id="cardText">${s.text()}</p><div>${tour.steps.length > 1 ? `<span>${tour.n + 1} of ${tour.steps.length}</span>${last ? '' : '<button id="tourSkip">Skip tutorial</button>'}` : ''}${s.do ? '' : `<button class="main" id="tourNext">${last ? 'Got it' : 'Next'}</button>`}</div>`;
+  $('card').setAttribute('aria-label', s.title); $('coach').hidden = false; placeStep(); (s.do === 'slide' ? cv : s.do ? $('go') : $('tourNext')).focus({ preventScroll: true }); if (s.do === 'slide') sel = document.body.classList.contains('keys') ? hint.i : -1;
+}
+function placeStep() { // ring around the thing, card beside it on whichever side has room
+  if (!tour || $('coach').hidden) return; const a = tour.steps[tour.n].at(), r = a.getBoundingClientRect ? a.getBoundingClientRect() : a, c = $('card'), w = c.offsetWidth, h = c.offsetHeight, q = 6, st = $('ring').style;
+  st.left = r.left - q + 'px'; st.top = r.top - q + 'px'; st.width = r.width + q * 2 + 'px'; st.height = r.height + q * 2 + 'px';
+  const up = r.top - q - 14 - h, down = r.top + r.height + q + 14, fits = down + h <= innerHeight - 10; let x = r.left + r.width / 2 - w / 2, y = up >= 10 ? up : fits ? down : Math.max(10, innerHeight - h - 10);
+  if (up < 10 && !fits) { if (r.left - q - 14 - w >= 12) x = r.left - q - 14 - w; else if (r.left + r.width + q + 14 + w <= innerWidth - 12) x = r.left + r.width + q + 14; y = Math.max(10, Math.min(innerHeight - h - 10, r.top + r.height / 2 - h / 2)); }
+  c.style.left = Math.max(12, Math.min(innerWidth - w - 12, x)) + 'px'; c.style.top = y + 'px';
+}
+function nextStep() { if (++tour.n >= tour.steps.length) return endTour(); showStep(); }
+function endTour() { if (!tour) return; save.tu |= tour.bit; store(); if (tour.bit === 2) paused = false; tour = null; hint = drag = null; $('coach').hidden = true; $('app').inert = false; only(null); if (state === 'play') cv.focus({ preventScroll: true }); }
+function tourMove(i, q) { // true if the tutorial turned this move down
+  if (tour?.steps[tour.n].do !== 'slide') return false; if (tour.wait || !hint) return true; if (i === hint.i && q === hint.q) return false;
+  sfx.bump(); $('cardText').textContent = i === hint.i ? 'Nearly! Slide the bus all the way to the left.' : 'Good try, but it is the outlined bus that is in the way. Slide that one left.'; placeStep(); return true;
+}
+function tourMoved() { if (tour?.steps[tour.n].do !== 'slide') return; tour.wait = true; $('coach').hidden = true; $('app').inert = true; const t = tour; setTimeout(() => { if (tour === t) nextStep(); }, calm.matches ? 150 : 650); }
+function tourKey(e, K) { // true if the tutorial has dealt with this key
+  if (!tour) return false; const how = tour.steps[tour.n].do; if (e.repeat && (K === 'Enter' || K === ' ')) { e.preventDefault(); return true; }
+  if (K === 'Escape') { if (drag) drag = null; else if (!tour.wait) { e.preventDefault(); endTour(); } return true; }
+  if (how === 'go' && K.toLowerCase() === 'g') { audio(); go(); return true; } return how !== 'slide' || tour.wait || document.activeElement !== cv || !(K.startsWith('Arrow') || K === 'Enter' || K === ' ');
+}
+$('coach').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !tour) return; audio(); sfx.tick(); if (b.id === 'tourSkip') endTour(); else nextStep(); });
+addEventListener('resize', placeStep);
+
 // ---------- Sync between devices (optional) ----------
 // A 16-character code links devices. It never leaves the device: it makes both the address of the online copy and the key that
 // scrambles it, so whoever runs the server can read neither. The server only keeps the latest scrambled copy (server/index.js).
@@ -887,7 +946,7 @@ const SYNC_URL = "https://jamtown.cloudflare-reshape017.workers.dev", LINK = 'ja
 let link = null, keys = null, rev = -1, sent = '', busy = false, again = false, packed = null, syncState = '', timer = 0;
 const tidy = t => t.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'), pretty = c => c.match(/.{4}/g).join('-');
 const stable = v => Array.isArray(v) ? '[' + v.map(stable).join() + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join() + '}' : JSON.stringify(v);
-const shared = x => { const { m, s, run, ...o } = x; return stable(o); }, b64 = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); }, un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const shared = x => { const { m, s, run, tu, ...o } = x; return stable(o); }, b64 = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); }, un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 async function unlockKeys(code) {
   const te = new TextEncoder(), base = await crypto.subtle.importKey('raw', te.encode(code), 'HKDF', false, ['deriveBits', 'deriveKey']), how = info => ({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('jamtown'), info: te.encode(info) });
   const id = new Uint8Array(await crypto.subtle.deriveBits(how('address'), base, 128));
@@ -959,7 +1018,7 @@ const VIEWS = {
   garage: () => { const card = (id, name, cost, pic, on, attr) => { const have = owns(id), rank = typeof cost === 'string'; return `<button class="card" ${attr}="${id}" aria-pressed="${on}" aria-label="${name}, ${on ? 'in use' : have ? 'owned' : rank ? 'reach rank ' + cost : cost + ' coins'}">${pic}<b>${name}</b><span>${on ? 'In use' : have ? 'Use' : rank ? 'Rank: ' + cost : COIN + cost}</span></button>`; };
     return `<h2>Garage</h2><p>${purse()}</p><p>Earn coins from new stars, daily puzzles, achievements and finishing chapters. Nothing here costs real money.</p><h3>Rescue vehicle</h3><div class="cards">${VEHICLES.map(([id, n, c]) => card(id, n, c, id === 'auto' ? '<i class="any">?</i>' : `<img src="${thumb(id)}" alt="">`, save.veh === id, 'data-veh')).join('')}</div><h3>Paint</h3><div class="cards">${PAINTS.map(([id, n, c, p]) => card(id, n, p, `<i class="sw" style="background:${c || 'linear-gradient(90deg,#ffd91c 33%,#1c8ee0 33% 66%,#dc211b 66%)'}"></i>`, save.paint === id, 'data-paint')).join('')}</div><h3>Tow trucks</h3><p>You have ${tows()}. Each one lifts a vehicle out of the way when you are stuck, and is only used up if you finish the level.</p><button id="buytow">Buy a tow truck for ${TOW} coins</button><div class="foot"><p id="note" role="status"></p><button data-view="back">Back</button></div>`; },
   records: () => `<h2>Records</h2>${rankBar()}<p>${done()} of ${LEVELS.length} levels, ${stars()} of ${LEVELS.length * 3} stars.<br>Daily puzzles done: ${dailies()}. Best streak: ${bestRun()} ${bestRun() === 1 ? 'day' : 'days'}.</p><p>${done() ? 'Saved on this device only. Your best moves for each level show when you finish it.' : 'Finish a level and your records will show here.'}</p><h3>Achievements<span>${won1()} of ${ACH.length}</span></h3><p>Each one is worth ${PAY.medal} coins.</p>${ACH_GROUPS.map(([g, l]) => `<h4>${g}</h4><ul>${l.map(([id, n, d, val, goal]) => { const on = save.a[id], v = Math.min(goal, val()); return `<li class="${on ? 'on' : ''}">${star(on)}<span><b>${n}${on ? ', earned' : ''}</b>${d}${!on && goal > 1 ? `<i class="prog"><i style="width:${v / goal * 100}%"></i></i><small>${v} of ${goal}</small>` : ''}</span></li>`; }).join('')}</ul>`).join('')}<h3>Ranks</h3><ul>${RANKS.slice(1).map(([s, n, r], i) => `<li class="${save.rk > i ? 'on' : ''}">${star(save.rk > i)}<span><b>${n}, ${s} stars</b>${prize(r)}</span></li>`).join('')}</ul><button data-view="back">Back</button>`,
-  settings: () => `<h2>Settings</h2><label for="vm">Music<input id="vm" type="range" min="0" max="1" step="0.05" value="${save.m}"></label><label for="vs">Sound effects<input id="vs" type="range" min="0" max="1" step="0.05" value="${save.s}"></label><p>${saveOK ? link ? 'Progress saves by itself on this device, then syncs.' : 'Progress saves by itself on this device. Nothing is sent anywhere.' : 'This browser is blocking saves, so progress will be lost when you close the game. Keep the backup code below.'}</p>${canSync ? `<button data-view="sync">Sync between devices<small>${link ? 'On' : 'Off'}</small></button>` : ''}<button data-view="backup">Back up or restore</button><button data-view="back">Back</button>`,
+  settings: () => `<h2>Settings</h2><label for="vm">Music<input id="vm" type="range" min="0" max="1" step="0.05" value="${save.m}"></label><label for="vs">Sound effects<input id="vs" type="range" min="0" max="1" step="0.05" value="${save.s}"></label><p>${saveOK ? link ? 'Progress saves by itself on this device, then syncs.' : 'Progress saves by itself on this device. Nothing is sent anywhere.' : 'This browser is blocking saves, so progress will be lost when you close the game. Keep the backup code below.'}</p>${canSync ? `<button data-view="sync">Sync between devices<small>${link ? 'On' : 'Off'}</small></button>` : ''}<button data-view="backup">Back up or restore</button><button id="tutor">Play the tutorial<small>Starts level 1 again</small></button><button data-view="back">Back</button>`,
   sync: () => link ? `<h2>Sync is on</h2><p id="syncState" role="status">${syncText()}</p><p>To link another device, open this screen there and enter this code:</p><p class="code" id="linkCode">${pretty(link.code)}</p><p>Keep it private. Anyone with this code can see and change your progress.</p><button class="main" id="copyLink">Copy code</button><p id="note" role="status"></p><button id="syncNow">Sync now</button><button id="syncOff">Stop syncing on this device</button><button id="syncDelete">Delete the online copy</button><button data-view="settings">Back</button>`
     : `<h2>Sync between devices</h2><p>Play on your phone, then carry on where you left off on another device. There is no account, and we don’t ask for your name or email.</p><button class="main" id="syncOn">Start syncing</button><p id="note" role="status"></p><h3>Already have a code?</h3><p>Progress from both devices is combined, keeping the best of each.</p><input id="joinCode" aria-label="Sync code" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24"><button id="syncJoin">Link this device</button><p class="fine">A scrambled copy of your progress is kept online until you delete it, or until no device has synced for about 13 months. Only your code can unscramble it.</p><button data-view="settings">Back</button>`,
   backup: () => `<h2>Backup</h2><p>Keep this code somewhere safe. To restore, paste a code over it and press Restore.</p><textarea id="code" aria-label="Backup code" spellcheck="false">${btoa(JSON.stringify(save))}</textarea><p id="note" role="status"></p><div class="row"><button id="copy">Copy code</button><button id="restore">Restore</button></div><button id="wipe">Erase all progress</button><button data-view="settings">Back</button>`,
@@ -996,7 +1055,7 @@ function show(v, d) {
   view = v; paused = true; drag = null; $('panel').innerHTML = VIEWS[v](d || keep); if (v === 'title' && gifts.length) gifts = []; $('panel').setAttribute('aria-label', $('panel').querySelector('h1,h2').textContent); $('over').hidden = false; $('panel').scrollTop = 0; $('app').inert = true; ($('panel').querySelector('.main') || $('panel').querySelector('button:not([aria-disabled=true]),input')).focus({ preventScroll: true });
   const here = $('panel').querySelector('[data-here]'); if (here) $('panel').scrollTop = here.offsetTop - 180;
 }
-function close() { $('over').hidden = true; $('app').inert = false; paused = false; view = ''; hud(); sidebar(); cv.focus({ preventScroll: true }); if (due) setTimeout(popup, 400); }
+function close() { $('over').hidden = true; $('app').inert = false; paused = false; view = ''; hud(); sidebar(); cv.focus({ preventScroll: true }); if (due) setTimeout(popup, 400); offerTour(); }
 $('panel').addEventListener('input', e => { if (e.target.id === 'vm') save.m = +e.target.value; if (e.target.id === 'vs') { save.s = +e.target.value; } vol(); store(); });
 $('panel').addEventListener('change', e => { if (e.target.id === 'vs') sfx.clear(); });
 function garage(kind, id) { // use what you own, or press twice to buy
@@ -1008,7 +1067,7 @@ function garage(kind, id) { // use what you own, or press twice to buy
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; audio(); sfx.tick(); const note = t => { if ($('note')) $('note').textContent = t; }; // copying finishes later, when this menu may be gone
   if (b.dataset.locked) return note(`Finish level ${b.dataset.locked} first, or skip to the start of a chapter.`); if (b.dataset.play) return start(+b.dataset.play); if (b.dataset.chapter) { const f = firstOf(+b.dataset.chapter); save.sk[f] = 1; return start(f); } if (b.dataset.view) return show(b.dataset.view); if (b.dataset.veh) return garage('veh', b.dataset.veh); if (b.dataset.paint) return garage('paint', b.dataset.paint);
-  ({ resume: close, again: restart, skip() { save.sk[cur + 1] = 1; start(cur + 1); }, daily() { loadDaily(); close(); }, un() { undo(); close(); }, retry() { hit = null; marks = []; vel = []; state = 'play'; hv = 0; disp = pos.map((p, i) => p === OUT ? disp[i] : p); bits = []; light = { s: 'green', t: 0 }; cars = []; for (let n = 0; n < 420; n++) traffic(1 / 60); light.t = GREEN; close(); say('Wait for red or stop the traffic. Let the last car clear, then drive out.'); },
+  ({ tutor() { load(0); tour = {}; close(); startTour(TOUR, 1); }, resume: close, again: restart, skip() { save.sk[cur + 1] = 1; start(cur + 1); }, daily() { loadDaily(); close(); }, un() { undo(); close(); }, retry() { hit = null; marks = []; vel = []; state = 'play'; hv = 0; disp = pos.map((p, i) => p === OUT ? disp[i] : p); bits = []; light = { s: 'green', t: 0 }; cars = []; for (let n = 0; n < 420; n++) traffic(1 / 60); light.t = GREEN; close(); say('Wait for red or stop the traffic. Let the last car clear, then drive out.'); },
     buytow() { if (coins() < TOW) return note(`A tow truck costs ${TOW} coins. You need ${TOW - coins()} more.`); add('bought'); store(); const at = $('panel').scrollTop; show('garage'); $('panel').scrollTop = at; $('note').textContent = `Bought. You have ${tows()}.`; sfx.clear(); $('buytow').focus({ preventScroll: true }); },
     copyLink() { (navigator.clipboard?.writeText(pretty(link.code)) || Promise.reject()).then(() => note('Copied.'), () => note('Copying is blocked here. Write the code down instead.')); },
     async syncOn() { b.disabled = true; note('Starting…'); const e = await startSync(newCode()); if (e) { b.disabled = false; note(e); } },
@@ -1020,7 +1079,7 @@ $('panel').addEventListener('click', e => {
     wipe() { if (armed !== 'wipe') { armed = 'wipe'; b.textContent = 'Press again to erase everything'; return; } const had = link; if (link) unlink(); save = fresh(); dress(); store(); vol(); armed = ''; $('code').value = btoa(JSON.stringify(save)); b.textContent = 'Erase all progress'; note(had ? 'Progress erased, and sync is off on this device. Your online copy is still there.' : 'Progress erased.'); } })[b.id]?.();
 });
 load(Math.max(0, next())); show('title'); announce(late); size(); sync(); requestAnimationFrame(loop);
-if (location.hash === '#selftest') window.jam = { merge, clean, shared: () => shared(save), sync, get link() { return link; }, get syncing() { return busy; }, get s() { return { state, moves, pos: [...pos], cur, light: light.s, view, pressed, towed, day: day?.n, co: coins(), streak: streak(), bump: tally('bump'), tow: tows(), rk: save.rk, drag: !!drag }; }, save: () => save, solve, commit: h => commit(h.i, h.q), ready, range, draw, icon: () => { const a = sprite('ambulance', '', 2).art; return make(512, 512, q => { q.imageSmoothingEnabled = false; box(q, '#565b63', 0, 0, 512, 512); box(q, '#fff', 20, 0, 14, 512); box(q, '#fff', 478, 0, 14, 512); q.globalAlpha = .35; q.fillStyle = '#000'; q.fillRect(172, 60, 200, 420); q.globalAlpha = 1; q.drawImage(a, 144, 32, 224, 448); }).toDataURL(); }, load: i => { load(i); close(); }, L: () => L, R: () => R };
+if (location.hash === '#selftest') window.jam = { merge, clean, shared: () => shared(save), sync, get link() { return link; }, get syncing() { return busy; }, get s() { return { state, moves, pos: [...pos], cur, light: light.s, view, pressed, towed, day: day?.n, co: coins(), streak: streak(), bump: tally('bump'), tow: tows(), rk: save.rk, drag: !!drag }; }, save: () => save, solve, commit: h => commit(h.i, h.q), ready, range, draw, icon: () => { const a = sprite('ambulance', '', 2).art; return make(512, 512, q => { q.imageSmoothingEnabled = false; box(q, '#565b63', 0, 0, 512, 512); box(q, '#fff', 20, 0, 14, 512); box(q, '#fff', 478, 0, 14, 512); q.globalAlpha = .35; q.fillStyle = '#000'; q.fillRect(172, 60, 200, 420); q.globalAlpha = 1; q.drawImage(a, 144, 32, 224, 448); }).toDataURL(); }, load: i => { save.tu = 3; load(i); close(); }, L: () => L, R: () => R };
 
 }</script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script></body></html>

@@ -5,7 +5,7 @@ const SYNC_URL = /*SYNC_URL*/'', LINK = 'jamtown.sync', CROCK = '0123456789ABCDE
 let link = null, keys = null, rev = -1, sent = '', busy = false, again = false, packed = null, syncState = '', timer = 0;
 const tidy = t => t.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'), pretty = c => c.match(/.{4}/g).join('-');
 const stable = v => Array.isArray(v) ? '[' + v.map(stable).join() + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join() + '}' : JSON.stringify(v);
-const shared = x => { const { m, s, run, ...o } = x; return stable(o); }, b64 = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); }, un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const shared = x => { const { m, s, run, tu, ...o } = x; return stable(o); }, b64 = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); }, un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 async function unlockKeys(code) {
   const te = new TextEncoder(), base = await crypto.subtle.importKey('raw', te.encode(code), 'HKDF', false, ['deriveBits', 'deriveKey']), how = info => ({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('jamtown'), info: te.encode(info) });
   const id = new Uint8Array(await crypto.subtle.deriveBits(how('address'), base, 128));

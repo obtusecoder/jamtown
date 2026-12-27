@@ -24,6 +24,7 @@ Arrows choose a vehicle or slide it, Enter picks it up or puts it down, L stops 
 | `src/levels.json` | The 100 levels, one per line |
 | `src/daily.json` | The 64 daily puzzles, each also used mirrored, so they repeat after 128 days |
 | `src/save.js`, `src/sync.js` | Saving, and syncing between devices |
+| `src/tour.js` | The tutorial on level 1, and the Stop traffic card |
 | `src/style.css` | Menus and buttons |
 | `docs/` | The built game. Don't edit this by hand |
 
