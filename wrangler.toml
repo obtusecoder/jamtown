@@ -1,0 +1,22 @@
+# Sync server for Cloudflare. The game itself is served by GitHub Pages, not from here.
+name = "jamtown"
+main = "server/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+ORIGINS = "https://obtusecoder.github.io" # websites allowed to use it
+
+[[durable_objects.bindings]]
+name = "SAVES"
+class_name = "SaveBox"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SaveBox"]
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "4101"
+simple = { limit = 60, period = 60 }

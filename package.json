@@ -1,0 +1,6 @@
+{
+  "name": "jamtown",
+  "private": true,
+  "scripts": { "build": "node build.js", "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "4.177.0" }
+}

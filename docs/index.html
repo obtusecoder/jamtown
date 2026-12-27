@@ -102,6 +102,8 @@ header h2,#moves{font-size:clamp(32px,5vh,48px)}header p,#moves small{font-size:
 #panel h4{margin:10px 0 0;font-size:17px;color:var(--sun)}.prog{display:block;height:8px;border-radius:4px;background:var(--deep);margin-top:6px;overflow:hidden}.prog i{display:block;height:100%;background:var(--sun)}li small{font-size:14px}
 @media(prefers-reduced-motion:no-preference){#toast{animation:land .45s cubic-bezier(.2,1.5,.4,1)}@keyframes land{from{transform:translateY(-140px)}}#toast .gong{animation:swing .9s .3s ease-in-out}@keyframes swing{20%{transform:rotate(-16deg) scale(1.15)}50%{transform:rotate(12deg)}80%{transform:rotate(-5deg)}}}
 @media(max-width:360px){#panel h1{font-size:42px}}
+.code{font:700 25px/1.3 ui-monospace,Menlo,Consolas,monospace;text-align:center;background:var(--deep);border-radius:10px;padding:14px 6px;user-select:all;-webkit-user-select:all;white-space:nowrap}@media(max-width:380px){.code{font-size:20px}}
+#joinCode{width:100%;min-height:52px;border-radius:10px;border:2px solid #fff;background:var(--deep);color:#fff;font:700 18px ui-monospace,Menlo,Consolas,monospace;text-align:center;text-transform:uppercase}#joinCode::placeholder{color:#8fb0d6}.fine{font-size:15px;color:var(--soft)}
 </style>
 </head><body><div id="app">
 <header><div><h2 id="name">Jam Town</h2><p id="sub"></p></div><div id="moves" class="px" aria-live="off"></div><button id="pause" aria-label="Pause"><svg width="20" height="20" aria-hidden="true"><path d="M3 1h5v18H3zM12 1h5v18h-5z" fill="#fff"/></svg></button></header>
@@ -341,72 +343,104 @@ const mix = (c, f) => { const n = parseInt(c.slice(1), 16); return '#' + [16, 8,
 const make = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); return c; };
 const box = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 const slab = (g, c, x, y, w, h, ins = [3, 1, 1]) => { g.fillStyle = c; for (let i = 0; i < h; i++) { const k = ins[Math.min(i, h - 1 - i)] || 0; g.fillRect(x + k, y + i, w - 2 * k, 1); } };
-// ---------- Saves (this device only) ----------
-const KEY = 'jamtown.v1', FREE = ['auto', 'ambulance', 'fire engine', 'bus', 'std'];
-// Achievements: id, name, how to earn it, progress so far, target. Counters live in save.c.
+// ---------- Saves: kept on this device, and optionally synced (see sync.js) ----------
+// Coins and tow trucks are worked out from what the player has done, never stored as totals.
+// That is what lets two devices be combined without paying twice for the same thing.
+const KEY = 'jamtown.v2', OLD_KEY = 'jamtown.v1', FREE = ['auto', 'ambulance', 'fire engine', 'bus', 'std'];
+// Achievements: id, name, how to earn it, progress so far, target. Counters are per device: see add() and tally().
 const threes = () => Object.values(save.l).filter(r => r.s === 3).length, calmly = () => Object.values(save.l).filter(r => r.b).length;
 const chapterBest = f => Math.max(...CHAPTERS.map((_, c) => Array.from({ length: sizeOf(c) }, (_, j) => save.l[firstOf(c) + j]).filter(f).length / sizeOf(c)));
 const ACH_GROUPS = [
   ['Rescues', [
-    ['first', 'First rescue', 'Get a vehicle out of the jam', () => done() + save.d.all, 1], ['ten', 'Warmed up', 'Finish 10 levels', () => done(), 10], ['all', 'Night shift over', 'Finish 20 levels', () => done(), 20], ['fifty', 'Half the town', 'Finish 50 levels', () => done(), 50], ['hundred', 'Town cleared', 'Finish all 100 levels', () => done(), 100],
-    ['res', 'Busy crew', 'Rescue 100 vehicles, replays included', () => save.c.res, 100], ['chapter', 'Chapter closed', 'Finish every level in a chapter', () => chapterBest(r => r) >= 1 ? 1 : 0, 1], ['tour', 'All weathers', 'Finish a level in all 12 chapters', () => CHAPTERS.filter((_, c) => Array.from({ length: sizeOf(c) }, (_, j) => save.l[firstOf(c) + j]).some(Boolean)).length, 12],
-    ['zebra', 'Look both ways', 'Finish a level with a crossing', () => save.c.zebra, 1], ['cone', 'Mind the hole', 'Finish a level with roadworks', () => save.c.cone, 1], ['train', 'Right on track', 'Finish a level with a railway', () => save.c.train, 1], ['both', 'Two for one', 'Finish a level with two rescues', () => save.c.two, 1], ['both10', 'Double act', 'Finish 10 levels with two rescues', () => save.c.two, 10],
+    ['first', 'First rescue', 'Get a vehicle out of the jam', () => done() + dailies(), 1], ['ten', 'Warmed up', 'Finish 10 levels', () => done(), 10], ['all', 'Night shift over', 'Finish 20 levels', () => done(), 20], ['fifty', 'Half the town', 'Finish 50 levels', () => done(), 50], ['hundred', 'Town cleared', 'Finish all 100 levels', () => done(), 100],
+    ['res', 'Busy crew', 'Rescue 100 vehicles, replays included', () => tally('res'), 100], ['chapter', 'Chapter closed', 'Finish every level in a chapter', () => chapterBest(r => r) >= 1 ? 1 : 0, 1], ['tour', 'All weathers', 'Finish a level in all 12 chapters', () => CHAPTERS.filter((_, c) => Array.from({ length: sizeOf(c) }, (_, j) => save.l[firstOf(c) + j]).some(Boolean)).length, 12],
+    ['zebra', 'Look both ways', 'Finish a level with a crossing', () => tally('zebra'), 1], ['cone', 'Mind the hole', 'Finish a level with roadworks', () => tally('cone'), 1], ['train', 'Right on track', 'Finish a level with a railway', () => tally('train'), 1], ['both', 'Two for one', 'Finish a level with two rescues', () => tally('two'), 1], ['both10', 'Double act', 'Finish 10 levels with two rescues', () => tally('two'), 10],
   ]],
   ['Stars', [
     ['three', 'Clean driving', 'Earn three stars on any level', threes, 1], ['three10', 'Top marks', 'Earn three stars on 10 levels', threes, 10], ['three25', 'Smooth operator', 'Earn three stars on 25 levels', threes, 25], ['three50', 'Master planner', 'Earn three stars on 50 levels', threes, 50],
     ['fifteen', 'Star collector', 'Earn 30 stars', () => stars(), 30], ['perfect', 'Shining bright', 'Earn 60 stars', () => stars(), 60], ['s150', 'Constellation', 'Earn 150 stars', () => stars(), 150], ['s300', 'Every last star', 'Earn all 300 stars', () => stars(), 300],
-    ['flawless', 'Flawless', 'Earn three stars on every level in a chapter', () => chapterBest(r => r?.s === 3) >= 1 ? 1 : 0, 1], ['better', 'Second thoughts', 'Go back and improve your stars on a level', () => save.c.better, 1],
+    ['flawless', 'Flawless', 'Earn three stars on every level in a chapter', () => chapterBest(r => r?.s === 3) >= 1 ? 1 : 0, 1], ['better', 'Second thoughts', 'Go back and improve your stars on a level', () => tally('better'), 1],
   ]],
   ['Driving skill', [
-    ['gap', 'Mind the gap', 'Cross a busy road while the lights are green', () => save.c.green, 1], ['gap10', 'Nerves of steel', 'Do that on 10 levels', () => save.c.green, 10], ['calm10', 'Patient driver', 'Finish 10 busy levels without Stop traffic', calmly, 10], ['calm50', 'Zen driver', 'Finish 50 busy levels without Stop traffic', calmly, 50],
-    ['solo', 'Own steam', 'Finish level 10 or later without help', () => save.c.solo, 1], ['run10', 'On a roll', 'Finish 10 in a row without a hint or tow truck', () => save.c.best, 10], ['wire', 'Down to the wire', 'Finish a level using every move allowed', () => save.c.wire, 1], ['bump', 'Bumper car', 'Bump into traffic 10 times', () => save.c.bump, 10],
+    ['gap', 'Mind the gap', 'Cross a busy road while the lights are green', () => tally('green'), 1], ['gap10', 'Nerves of steel', 'Do that on 10 levels', () => tally('green'), 10], ['calm10', 'Patient driver', 'Finish 10 busy levels without Stop traffic', calmly, 10], ['calm50', 'Zen driver', 'Finish 50 busy levels without Stop traffic', calmly, 50],
+    ['solo', 'Own steam', 'Finish level 10 or later without help', () => tally('solo'), 1], ['run10', 'On a roll', 'Finish 10 in a row without a hint or tow truck', () => save.best, 10], ['wire', 'Down to the wire', 'Finish a level using every move allowed', () => tally('wire'), 1], ['bump', 'Bumper car', 'Bump into traffic 10 times', () => tally('bump'), 10],
   ]],
   ['Daily puzzle', [
-    ['day1', 'Fresh start', 'Finish a daily puzzle', () => save.d.all, 1], ['day25', 'Regular', 'Finish 25 daily puzzles', () => save.d.all, 25], ['week', 'Every day counts', 'Reach a 7-day streak', () => save.d.best, 7], ['month', 'Part of the furniture', 'Reach a 30-day streak', () => save.d.best, 30],
+    ['day1', 'Fresh start', 'Finish a daily puzzle', () => dailies(), 1], ['day25', 'Regular', 'Finish 25 daily puzzles', () => dailies(), 25], ['week', 'Every day counts', 'Reach a 7-day streak', () => bestRun(), 7], ['month', 'Part of the furniture', 'Reach a 30-day streak', () => bestRun(), 30],
   ]],
   ['Garage', [
     ['shop', 'New wheels', 'Unlock a vehicle or paint', () => save.own.length, 1], ['own6', 'Collector', 'Unlock 6 vehicles or paints', () => save.own.length, 6], ['ownall', 'Full garage', 'Unlock every vehicle and paint', () => save.own.length, VEHICLES.length + PAINTS.length - FREE.length],
-    ['tow1', 'Lift off', 'Finish a level using a tow truck', () => save.c.tow, 1], ['boss', 'In charge', 'Reach the rank of Controller', () => save.rk, 5],
+    ['tow1', 'Lift off', 'Finish a level using a tow truck', () => tally('tow'), 1], ['boss', 'In charge', 'Reach the rank of Controller', () => save.rk, 5],
   ]],
 ];
 const ACH = ACH_GROUPS.flatMap(g => g[1]);
 const award = () => { // hand out anything newly earned, with its coins
-  const got = ACH.filter(([id, , , val, goal]) => !save.a[id] && val() >= goal); for (const x of got) save.a[x[0]] = 1; save.co += got.length * PAY.medal; return got;
+  const got = ACH.filter(([id, , , val, goal]) => !save.a[id] && val() >= goal); for (const x of got) save.a[x[0]] = 1; return got;
 };
-const COUNTS = ['res', 'zebra', 'cone', 'train', 'two', 'better', 'green', 'solo', 'run', 'best', 'wire', 'bump', 'tow']; // see ACH_GROUPS
-const fresh = () => ({ v: 1, l: {}, a: {}, m: .45, s: .8, co: 0, tow: 1, own: [], veh: 'auto', paint: 'std', rk: 0, cu: 0, sk: {}, c: Object.fromEntries(COUNTS.map(k => [k, 0])), d: { last: 0, n: 0, best: 0, all: 0 } });
-let save = fresh(), saveOK = true;
-const count = (x, d = 0) => Number.isFinite(x) && x >= 0 && x < 1e6 ? x | 0 : d;
-const clean = d => { // accept only what we expect from storage or a pasted code
-  if (!d || d.v !== 1 || !d.l || typeof d.l !== 'object') return null;
+const COUNTS = ['res', 'zebra', 'cone', 'train', 'two', 'better', 'green', 'solo', 'wire', 'bump', 'tow', 'used', 'bought']; // things counted per device, see ACH_GROUPS
+// l levels, a achievements, own unlocked items, sk levels opened by skipping, dl days with a finished daily puzzle, k counters for each device,
+// best longest run without help, veh/paint chosen at time vt, cu last level played at time ct, adj corrections carried over from saves made before syncing (no co or tow means none, which is not the same as 0 when combining). m, s and run stay on this device.
+const fresh = () => ({ v: 2, l: {}, a: {}, own: [], sk: {}, dl: {}, k: {}, best: 0, rk: 0, veh: 'auto', paint: 'std', vt: 0, cu: 0, ct: 0, adj: { all: 0, run: 0 }, m: .45, s: .8, run: 0 });
+let save = fresh(), saveOK = true, DEVICE = '';
+try { DEVICE = localStorage.getItem('jamtown.device') || ''; } catch { }
+if (!/^[a-z0-9]{8}$/.test(DEVICE)) { DEVICE = Array.from({ length: 8 }, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.random() * 36 | 0]).join(''); try { localStorage.setItem('jamtown.device', DEVICE); } catch { } }
+const tally = (k, x = save) => Object.values(x.k).reduce((n, d) => n + (d[k] || 0), 0), add = (k, n = 1) => { const d = save.k[DEVICE] ||= {}; d[k] = (d[k] || 0) + n; };
+const runs = x => { let prev = -9, n = 0; return Object.keys(x.dl).map(Number).sort((p, q) => p - q).map(d => { n = d === prev + 1 ? n + 1 : 1; prev = d; return [d, n]; }); }; // each daily puzzle day, with the streak it reached
+const starsOf = x => Object.values(x.l).reduce((n, r) => n + r.s, 0), ranked = (x, k) => RANKS.slice(1, x.rk + 1).reduce((n, r) => n + (r[2][k] || 0), 0);
+const priceOf = id => { const v = VEHICLES.find(i => i[0] === id), c = v ? v[2] : PAINTS.find(i => i[0] === id)[3]; return typeof c === 'number' ? c : 0; };
+const wealth = x => (x.adj.co || 0) + starsOf(x) * PAY.star + Object.values(x.l).filter(r => r.b).length * PAY.noPress + CHAPTERS.filter((_, c) => Array.from({ length: sizeOf(c) }, (_, j) => x.l[firstOf(c) + j]).every(Boolean)).length * PAY.chapter
+  + Object.keys(x.a).length * PAY.medal + runs(x).reduce((n, [, r]) => n + PAY.daily + PAY.streak * Math.min(7, r), 0) + ranked(x, 'co') - x.own.reduce((n, id) => n + priceOf(id), 0) - tally('bought', x) * TOW;
+const trucks = x => 1 + (x.adj.tow || 0) + ranked(x, 'tow') + tally('bought', x) - tally('used', x);
+const coins = () => Math.max(0, wealth(save)), stock = () => Math.max(0, trucks(save)), dailies = () => save.adj.all + Object.keys(save.dl).length, bestRun = () => runs(save).reduce((n, r) => Math.max(n, r[1]), save.adj.run);
+const count = (x, d = 0) => Number.isFinite(x) && x >= 0 && x < 1e6 ? x | 0 : d, stamp = x => Number.isFinite(x) && x > 0 ? Math.min(x, Date.now() + 864e5) : 0;
+const clean = d => { // accept only what we expect from storage, a pasted code or another device
+  if (!d || d.v !== 1 && d.v !== 2 || !d.l || typeof d.l !== 'object') return null;
   const o = fresh();
   for (let i = 0; i < LEVELS.length; i++) { const r = d.l[i]; if (r && r.s >= 1 && r.s <= 3 && r.m >= 0 && r.m < 999) { o.l[i] = { s: r.s | 0, m: Math.max(LEVELS[i].par, r.m | 0) }; if (r.b) o.l[i].b = 1; } }
   for (const [k] of ACH) if (d.a?.[k]) o.a[k] = 1;
   for (const k of ['m', 's']) if (d[k] >= 0 && d[k] <= 1) o[k] = +d[k];
-  const st = Object.values(o.l).reduce((a, r) => a + r.s, 0);
-  o.co = d.co === undefined ? st * PAY.star + Object.keys(o.a).length * PAY.medal : count(d.co); // saves from before coins get them now
-  o.tow = count(d.tow, 1); o.rk = Math.min(RANKS.length - 1, count(d.rk)); if (RANKS[o.rk][0] > st) o.rk = 0;
-  const all = [...VEHICLES.map(v => v[0]), ...PAINTS.map(p => p[0])]; if (Array.isArray(d.own)) o.own = [...new Set(d.own.filter(x => all.includes(x)))];
+  const st = starsOf(o); o.rk = Math.min(RANKS.length - 1, count(d.rk)); if (RANKS[o.rk][0] > st) o.rk = 0;
+  const all = [...VEHICLES.map(v => v[0]), ...PAINTS.map(p => p[0])]; if (Array.isArray(d.own)) o.own = [...new Set(d.own.filter(x => all.includes(x) && !FREE.includes(x)))].sort();
   const has = x => FREE.includes(x) || o.own.includes(x); if (VEHICLES.some(v => v[0] === d.veh) && has(d.veh)) o.veh = d.veh; if (PAINTS.some(p => p[0] === d.paint) && has(d.paint)) o.paint = d.paint;
-  for (const k of COUNTS) o.c[k] = count(d.c?.[k]); for (const [a, k] of [['gap', 'green'], ['both', 'two'], ['solo', 'solo']]) if (o.a[a]) o.c[k] = Math.max(1, o.c[k]);
-  o.cu = Math.min(LEVELS.length - 1, count(d.cu)); for (let i = 1; i < LEVELS.length; i++) if (d.sk?.[i]) o.sk[i] = 1; // cu = last level played, sk = levels opened by skipping
-  if (d.d) for (const k of ['last', 'n', 'best', 'all']) o.d[k] = count(d.d[k]);
+  o.cu = Math.min(LEVELS.length - 1, count(d.cu)); for (let i = 1; i < LEVELS.length; i++) if (d.sk?.[i]) o.sk[i] = 1;
+  if (d.v === 2) {
+    o.vt = stamp(d.vt); o.ct = stamp(d.ct); o.best = count(d.best); o.run = count(d.run);
+    for (const n of Object.keys(d.dl || {}).slice(0, 5000)) if (/^\d{5}$/.test(n)) o.dl[n] = 1;
+    for (const [id, c] of Object.entries(d.k || {}).slice(0, 200)) if (/^[a-z0-9]{1,8}$/.test(id) && c) { const e = {}; for (const k of COUNTS) if (count(c[k])) e[k] = count(c[k]); if (Object.keys(e).length) o.k[id] = e; }
+    for (const k of ['co', 'tow', 'all', 'run']) if (Number.isFinite(d.adj?.[k]) && Math.abs(d.adj[k]) < 1e6) o.adj[k] = d.adj[k] | 0;
+    return o;
+  }
+  // a save from before syncing: keep its exact totals by noting the difference in adj
+  const e = {}; for (const k of COUNTS) if (count(d.c?.[k])) e[k] = count(d.c[k]); for (const [a, k] of [['gap', 'green'], ['both', 'two'], ['solo', 'solo']]) if (o.a[a]) e[k] = Math.max(1, e[k] || 0); if (Object.keys(e).length) o.k.old = e;
+  o.best = count(d.c?.best); o.run = count(d.c?.run); const n = Math.min(count(d.d?.n), count(d.d?.all), 400), last = count(d.d?.last); if (last > 1e4 && last < 1e5) for (let i = 0; i < n; i++) o.dl[last - i] = 1;
+  o.adj.all = Math.max(0, count(d.d?.all) - Object.keys(o.dl).length); o.adj.run = count(d.d?.best);
+  o.adj.co = (d.co === undefined ? st * PAY.star + Object.keys(o.a).length * PAY.medal : count(d.co)) - wealth(o); o.adj.tow = count(d.tow, 1) - trucks(o);
   return o;
 };
+const merge = (x, y) => { // combine this device (x) with another (y): the best of both, in any order, any number of times
+  const o = fresh(), max = Math.max; for (const k of ['m', 's', 'run']) o[k] = x[k];
+  for (const i of new Set([...Object.keys(x.l), ...Object.keys(y.l)])) { const p = x.l[i], q = y.l[i]; o.l[i] = p && q ? { s: max(p.s, q.s), m: Math.min(p.m, q.m), ...(p.b || q.b ? { b: 1 } : {}) } : { ...(p || q) }; }
+  for (const k of ['a', 'sk', 'dl']) o[k] = { ...x[k], ...y[k] }; o.own = [...new Set([...x.own, ...y.own])].sort(); o.rk = max(x.rk, y.rk); o.best = max(x.best, y.best);
+  for (const id of new Set([...Object.keys(x.k), ...Object.keys(y.k)])) { o.k[id] = {}; for (const k of COUNTS) { const n = max(x.k[id]?.[k] || 0, y.k[id]?.[k] || 0); if (n) o.k[id][k] = n; } }
+  for (const k of ['co', 'tow', 'all', 'run']) { const n = max(x.adj[k] ?? -Infinity, y.adj[k] ?? -Infinity); if (n > -Infinity) o.adj[k] = n; }
+  const look = q => (q.veh === 'auto' && q.paint === 'std' ? '0' : '1') + q.veh + q.paint, v = y.vt > x.vt || y.vt === x.vt && look(y) > look(x) ? y : x, c = y.ct > x.ct || y.ct === x.ct && y.cu > x.cu ? y : x; // latest choice wins; ties go the same way on every device
+  o.veh = v.veh; o.paint = v.paint; o.vt = v.vt; o.cu = c.cu; o.ct = c.ct; return o;
+};
 try {
-  const raw = localStorage.getItem(KEY); let good = null; try { good = clean(JSON.parse(raw)); } catch (e) { console.warn('Save could not be read', e); }
+  const raw = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY); let good = null; try { good = clean(JSON.parse(raw)); } catch (e) { console.warn('Save could not be read', e); }
   if (good) save = good; else if (raw) localStorage.setItem(KEY + '.unreadable', raw); // never throw away a save we could not read
 } catch { }
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); saveOK = true; } catch { saveOK = false; } };
-const done = () => Object.keys(save.l).length, stars = () => Object.values(save.l).reduce((a, r) => a + r.s, 0);
+let changed = () => { }; // sync.js listens here
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); saveOK = true; } catch { saveOK = false; } changed(); };
+const done = () => Object.keys(save.l).length, stars = () => starsOf(save);
 const open = i => i === 0 || !!save.l[i - 1] || !!save.l[i] || !!save.sk[i], owns = x => FREE.includes(x) || save.own.includes(x);
 function promote() { // give every rank reward the player's stars have reached
-  const got = []; while (save.rk < RANKS.length - 1 && stars() >= RANKS[save.rk + 1][0]) { const [, n, r] = RANKS[++save.rk]; save.co += r.co || 0; save.tow += r.tow || 0; if (r.own && !save.own.includes(r.own)) save.own.push(r.own); got.push(`<b>New rank: ${n}.</b> You get ${prize(r)}.`); } return got;
+  const got = []; while (save.rk < RANKS.length - 1 && stars() >= RANKS[save.rk + 1][0]) { const [, n, r] = RANKS[++save.rk]; if (r.own && !save.own.includes(r.own)) save.own.push(r.own); got.push(`<b>New rank: ${n}.</b> You get ${prize(r)}.`); } return got;
 }
-let gifts = promote(); const late = award(); if (gifts.length || late.length) store(); // late = new achievements an existing save has already earned
+let gifts = promote(); const late = award(); store(); // late = new achievements an existing save has already earned
 const today = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
-const ahead = n => save.d.last > n + 1; // the clock was once set to a future date, so ignore it
-const didDaily = () => save.d.last >= today() && !ahead(today()), streak = () => today() - save.d.last <= 1 && !ahead(today()) ? save.d.n : 0;
+const didDaily = () => !!save.dl[today()], streak = () => { const t = today(), r = Object.fromEntries(runs(save)); return r[t] || r[t - 1] || 0; };
+
 // ---------- Sound: all generated here, no audio files ----------
 let ac, mGain, sGain, step = 0, nextT = 0, noiseBuf;
 function audio() {
@@ -588,7 +622,7 @@ function loadDaily(n = today()) { // the same puzzle for everyone on the same da
   L = flip ? { ...q, v: q.v.map(v => [v[3] === 'h' ? 6 - v[0] - v[2] : 5 - v[0], v[1], v[2], v[3]]), z: q.z.map(z => [5 - z[0], z[1], z[2]]), c: q.c?.map(c => [5 - c[0], c[1]]) } : q;
   R = budget(L, { lanes: 2, speed: 84, red: 4.8 }); begin('Daily puzzle', task());
 }
-const tows = () => Math.max(0, save.tow - towed);
+const tows = () => Math.max(0, stock() - towed);
 const say = t => { $('tip').textContent = t; };
 function goals() { // moves allowed for each star, crossed out once they are out of reach
   const help = hinted || towed > 0; $('goals').innerHTML = [[3, L.par, help], [2, R.two], [1, R.limit]].map(([n, m, off]) => { const gone = off || moves > m; return `<div${gone ? ' class="gone"' : ''}><span aria-hidden="true">${'★'.repeat(n)}</span><b class="sr">${n} ${n === 1 ? 'star' : 'stars'}: </b>${m} moves${gone ? '<b class="sr"> (missed)</b>' : ''}</div>`; }).join('');
@@ -640,22 +674,22 @@ function away() { // the vehicle has crossed the road
   hist.push({ p: pos.slice(), m: moves }); pos[gi] = OUT; if (allOut()) return win(); state = 'play'; say(`One out. Now the ${called(1 - gi)}.`); hud(); if (ready() >= 0 || moves >= R.limit) settle();
 }
 function win() {
-  const help = hinted || towed > 0; save.tow = tows(); let s = moves <= L.par ? 3 : moves <= R.two ? 2 : 1; if (help) s = Math.min(2, s);
-  const pay = []; let coins = 0, best = moves, improved = false; const earn = (n, t) => { if (n) { coins += n; pay.push(`${t} ${n}`); } };
+  const help = hinted || towed > 0; if (towed) add('used', towed); let s = moves <= L.par ? 3 : moves <= R.two ? 2 : 1; if (help) s = Math.min(2, s);
+  const pay = []; let paid = 0, best = moves, improved = false; const earn = (n, t) => { if (n) { paid += n; pay.push(`${t} ${n}`); } };
   let finished = false;
-  if (day) { const n = day.n, d = save.d; if (n > d.last || ahead(n)) { d.n = n - d.last === 1 ? d.n + 1 : 1; d.last = n; d.best = Math.max(d.best, d.n); d.all++; earn(PAY.daily, 'daily puzzle'); earn(PAY.streak * Math.min(7, d.n), `${d.n}-day streak`); } }
+  if (day) { const n = day.n; if (!save.dl[n]) { save.dl[n] = 1; const r = Object.fromEntries(runs(save))[n]; earn(PAY.daily, 'daily puzzle'); earn(PAY.streak * Math.min(7, r), `${r}-day streak`); } }
   else {
     const old = save.l[cur], rec = { s: Math.max(s, old?.s || 0), m: Math.min(Math.max(moves, L.par), old?.m || 999) }; if (old?.b || R.lanes && !pressed) rec.b = 1; improved = !!old && rec.s > old.s; save.l[cur] = rec; best = rec.m;
     earn((rec.s - (old?.s || 0)) * PAY.star, 'new stars'); if (rec.b && !old?.b) earn(PAY.noPress, 'no Stop traffic');
     const c = chapterOf(cur); finished = !old && Array.from({ length: sizeOf(c) }, (_, i) => save.l[firstOf(c) + i]).every(Boolean); if (finished) earn(PAY.chapter, `${CHAPTERS[c].name} finished`);
   }
-  const c = save.c, hit1 = (k, t) => { if (t) c[k]++; };
-  c.res += NH(); hit1('zebra', L.z.length); hit1('cone', L.c); hit1('train', L.r); hit1('two', NH() > 1); hit1('better', improved); hit1('green', R.lanes && !usedLight); hit1('solo', !day && cur >= 9 && !help); hit1('wire', moves >= R.limit); hit1('tow', towed); c.run = help ? 0 : c.run + 1; c.best = Math.max(c.best, c.run);
-  save.co += coins; const up = promote(), got = award(); if (got.length) { coins += got.length * PAY.medal; pay.push(`${got.length > 1 ? 'achievements' : 'achievement'} ${got.length * PAY.medal}`); } store(); sidebar(); announce(got);
-  const kinds = Array.from({ length: NH() }, (_, h) => h).map(heroKind); sc = { t: 0, kind: DEST[kinds[0]], n: kinds.length, big: finished, pop: false, end: calm.matches ? .9 : finished ? 4.2 : 3, res: { s, best, got, pay, coins, up, help, finished } }; bits = []; state = 'scene'; say(ARRIVE[sc.kind]);
+  const hit1 = (k, t) => { if (t) add(k); };
+  add('res', NH()); hit1('zebra', L.z.length); hit1('cone', L.c); hit1('train', L.r); hit1('two', NH() > 1); hit1('better', improved); hit1('green', R.lanes && !usedLight); hit1('solo', !day && cur >= 9 && !help); hit1('wire', moves >= R.limit); hit1('tow', towed); towed = 0; save.run = help ? 0 : save.run + 1; save.best = Math.max(save.best, save.run);
+  const up = promote(), got = award(); if (got.length) { paid += got.length * PAY.medal; pay.push(`${got.length > 1 ? 'achievements' : 'achievement'} ${got.length * PAY.medal}`); } store(); sidebar(); announce(got);
+  const kinds = Array.from({ length: NH() }, (_, h) => h).map(heroKind); sc = { t: 0, kind: DEST[kinds[0]], n: kinds.length, big: finished, pop: false, end: calm.matches ? .9 : finished ? 4.2 : 3, res: { s, best, got, pay, coins: paid, up, help, finished } }; bits = []; state = 'scene'; say(ARRIVE[sc.kind]);
 }
 function crash(x, y) {
-  state = 'over'; sfx.crash(); save.c.bump++; const got = award(); store(); if (got.length) setTimeout(() => announce(got), 700); if (!calm.matches) shake = .35; for (let i = 0; i < 26; i++) bits.push({ x, y, a: Math.random() * 120 - 60, b: Math.random() * 120 - 60, t: .8, c: ['#e8e8e8', '#b9bec4', '#ffd21f'][i % 3] });
+  state = 'over'; sfx.crash(); add('bump'); const got = award(); store(); if (got.length) setTimeout(() => announce(got), 700); if (!calm.matches) shake = .35; for (let i = 0; i < 26; i++) bits.push({ x, y, a: Math.random() * 120 - 60, b: Math.random() * 120 - 60, t: .8, c: ['#e8e8e8', '#b9bec4', '#ffd21f'][i % 3] });
   later('over', 900, 'crash');
 }
 // ---------- Traffic ----------
@@ -832,7 +866,7 @@ cv.addEventListener('pointerup', e => { if (drag?.id === e.pointerId) drop(true)
 addEventListener('keydown', e => {
   document.body.classList.add('keys');
   if (e.ctrlKey || e.metaKey || e.altKey) return; const K = e.key;
-  if (!$('over').hidden) { if (K === 'Escape') { if (view === 'pause') close(); else if (['levels', 'garage', 'records', 'settings'].includes(view)) show('back'); else if (view === 'backup') show('settings'); } if (K === 'Tab') { const f = [...$('panel').querySelectorAll('button,input,textarea')], a = document.activeElement; if (e.shiftKey ? a === f[0] : a === f.at(-1)) { e.preventDefault(); (e.shiftKey ? f.at(-1) : f[0]).focus(); } } return; }
+  if (!$('over').hidden) { if (K === 'Escape') { if (view === 'pause') close(); else if (['levels', 'garage', 'records', 'settings'].includes(view)) show('back'); else if (view === 'backup' || view === 'sync') show('settings'); } if (K === 'Tab') { const f = [...$('panel').querySelectorAll('button,input,textarea')], a = document.activeElement; if (e.shiftKey ? a === f[0] : a === f.at(-1)) { e.preventDefault(); (e.shiftKey ? f.at(-1) : f[0]).focus(); } } return; }
   const act = { l: press, g: go, u: undo, h: askHint, t: tow, r: restart, p: () => show('pause') }[K.toLowerCase()]; if (act) { audio(); e.preventDefault(); return act(); }
   if (K === 'Escape') { if (drag) { drag = null; return; } return show('pause'); }
   if (document.activeElement !== cv || state !== 'play') return; const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[K];
@@ -846,15 +880,76 @@ function restart() { if (day) loadDaily(day.n); else load(cur); close(); }
 for (const t of ['touchend', 'click']) document.addEventListener(t, audio, { capture: true, passive: true });
 $('undo').onclick = undo; $('hint').onclick = askHint; $('tow').onclick = () => { audio(); tow(); }; $('light').onclick = () => { audio(); press(); }; $('go').onclick = () => { audio(); go(); }; $('pause').onclick = $('pause2').onclick = () => { audio(); show('pause'); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'play' && !paused) show('pause'); ac?.suspend().catch(() => { }); } else if (ac) ac.resume().catch(() => { }); });
+// ---------- Sync between devices (optional) ----------
+// A 16-character code links devices. It never leaves the device: it makes both the address of the online copy and the key that
+// scrambles it, so whoever runs the server can read neither. The server only keeps the latest scrambled copy (server/index.js).
+const SYNC_URL = "", LINK = 'jamtown.sync', CROCK = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', canSync = !!SYNC_URL && !!globalThis.crypto?.subtle;
+let link = null, keys = null, rev = -1, sent = '', busy = false, again = false, packed = null, syncState = '', timer = 0;
+const tidy = t => t.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'), pretty = c => c.match(/.{4}/g).join('-');
+const stable = v => Array.isArray(v) ? '[' + v.map(stable).join() + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join() + '}' : JSON.stringify(v);
+const shared = x => { const { m, s, run, ...o } = x; return stable(o); }, b64 = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); }, un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function unlockKeys(code) {
+  const te = new TextEncoder(), base = await crypto.subtle.importKey('raw', te.encode(code), 'HKDF', false, ['deriveBits', 'deriveKey']), how = info => ({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('jamtown'), info: te.encode(info) });
+  const id = new Uint8Array(await crypto.subtle.deriveBits(how('address'), base, 128));
+  return { id: [...id].map(b => b.toString(16).padStart(2, '0')).join(''), key: await crypto.subtle.deriveKey(how('scramble'), base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']) };
+}
+const seal = async (t, k) => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k.key, new TextEncoder().encode(t))), u = new Uint8Array(12 + c.length); u.set(iv); u.set(c, 12); return b64(u); };
+const unseal = async (t, k) => { const u = un64(t); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(0, 12) }, k.key, u.subarray(12)))); };
+async function call(method, k, body, keepalive) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 12000);
+  try { const r = await fetch(`${SYNC_URL}/v1/${k.id}`, { method, signal: stop.signal, keepalive: !!keepalive, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body), cache: 'no-store' }); let d = null; try { d = await r.json(); } catch { } return { status: r.status, d }; } finally { clearTimeout(t); }
+}
+const setLink = l => { link = l; try { l ? localStorage.setItem(LINK, JSON.stringify(l)) : localStorage.removeItem(LINK); } catch { } };
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} ${m === 1 ? 'minute' : 'minutes'} ago` : m < 1440 ? `${Math.round(m / 60)} ${Math.round(m / 60) === 1 ? 'hour' : 'hours'} ago` : `on ${new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`; };
+const syncText = () => !link ? 'Sync is off.' : syncState === 'busy' ? 'Syncing…' : syncState === 'offline' ? `Waiting for a connection. Your progress is safe on this device and will sync by itself.${link.at ? ` Last synced ${ago(link.at)}.` : ''}` : syncState === 'limit' ? 'The sync service is busy. It will try again by itself, and your progress is safe on this device.' : syncState === 'update' ? 'Your online copy is from a newer version of the game. Close the game and open it again to update.' : link.at ? `Synced ${ago(link.at)}.` : 'Not synced yet.';
+const paintSync = s => { if (s !== undefined) syncState = s; const e = $('syncState'); if (e) e.textContent = syncText(); };
+function adopt(remote) { // bring another device's progress into this one
+  const next = merge(save, remote); if (shared(next) === shared(save)) return; const veh = save.veh + save.paint, at = $('panel').scrollTop;
+  save = next; gifts.push(...promote()); const got = award(); quiet = true; store(); quiet = false; if (save.veh + save.paint !== veh) dress(); announce(got); hud(); sidebar();
+  if (!$('over').hidden && ['title', 'levels', 'records'].includes(view)) { show(view); $('panel').scrollTop = at; }
+}
+let quiet = false;
+async function sync(leaving) {
+  if (!canSync || !link) return; if (busy) { again = true; return; } busy = true; clearTimeout(timer); const mine = link; paintSync('busy'); let end = 'offline';
+  try {
+    if (!keys) keys = await unlockKeys(link.code); const k = keys; let pull = !leaving || rev < 0;
+    for (let tries = 0; tries < 6; tries++) {
+      let r; if (pull) r = await call('GET', k); else { const now = shared(save); if (now === sent) { end = ''; break; } if (packed?.text !== now) packed = { text: now, data: await seal(now, k) }; r = await call('PUT', k, { rev, data: packed.data }, leaving); if (r.status === 200) { rev = r.d.rev; sent = now; end = ''; break; } }
+      if (link !== mine) return; // unlinked while waiting
+      if (r.status === 410) { unlink(); $('note') && ($('note').textContent = 'The online copy was deleted, so sync is off. Your progress is still on this device.'); return; }
+      if (r.status === 404) { rev = 0; sent = ''; pull = false; continue; }
+      if (r.status === 429 || r.status >= 500) { end = 'limit'; break; } if (r.status !== 200 && r.status !== 409) { end = 'limit'; break; }
+      const raw = await unseal(r.d.data, k); if (link !== mine) return; const remote = clean(raw); if (!remote) { end = 'update'; break; } rev = r.d.rev; adopt(remote); sent = shared(remote); pull = false;
+    }
+    if (!end) setLink(Object.assign(mine, { at: Date.now() }));
+  } catch { end = 'offline'; } finally {
+    busy = false; if (link === mine) { paintSync(end); if (again) { again = false; sync(); } else if (end === 'offline' || end === 'limit') timer = setTimeout(sync, 60000); } else again = false;
+  }
+}
+const unlink = () => { setLink(null); keys = packed = null; rev = -1; sent = ''; clearTimeout(timer); if (view === 'sync') show('sync'); };
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => CROCK[b & 31]).join('');
+async function startSync(code, joining) { // returns an error to show, or nothing when linked
+  let k; try { k = await unlockKeys(code); if (joining) { const r = await call('GET', k); if (r.status === 404) return 'No progress found for that code. Check each character and try again.'; if (r.status === 410) return 'The online copy for that code was deleted. Start a new one on either device.'; if (r.status !== 200) return 'The sync service is busy. Try again in a minute.'; await unseal(r.d.data, k); } } catch { return 'Could not connect. Check your internet and try again.'; }
+  keys = k; packed = null; rev = -1; sent = ''; setLink({ code, at: 0 }); show('sync'); sync();
+}
+if (canSync) {
+  try { const l = JSON.parse(localStorage.getItem(LINK)); if (l && tidy(l.code || '').length === 16) link = { code: tidy(l.code), at: +l.at || 0 }; } catch { }
+  changed = () => { // scramble straight away, so that if the game is closed the update can leave at once
+    if (!link || quiet) return; clearTimeout(timer); timer = setTimeout(sync, 400);
+    if (keys) { const text = shared(save), k = keys; seal(text, k).then(data => { if (keys === k && shared(save) === text) packed = { text, data }; }).catch(() => { }); }
+  };
+  document.addEventListener('visibilitychange', () => document.hidden ? sync(true) : sync()); addEventListener('online', () => sync()); addEventListener('pagehide', () => sync(true));
+}
+
 // ---------- Menus ----------
 const star = on => `<svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path d="M7 1h2v3h1v2h5v2h-2v1h-1v2h1v4h-2v-1H9v-1H7v1H5v1H3v-4h1V9H3V8H1V6h5V4h1z" fill="${on ? '#ffd21f' : '#063468'}" stroke="${on ? '#10202f' : '#cfe3f8'}" stroke-width=".7"/></svg>`;
 const COIN = '<svg class="coin" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#8a5a00"/><circle cx="7.500" cy="7.500" r="6.300" fill="#ffd21f"/><path d="M5 10V6h5v4zM6 8h3" stroke="#8a5a00" stroke-width="1.500" fill="none"/></svg>';
-const purse = () => `<span class="purse">${COIN}${save.co} coins</span>`, thumbs = {};
+const purse = () => `<span class="purse">${COIN}${coins()} coins</span>`, thumbs = {};
 const thumb = id => thumbs[id + save.paint] ||= make(64, 128, q => q.drawImage(sprite(id, paintCol(), 2).art, 0, 0)).toDataURL();
-const rankBar = coins => { const r = RANKS[save.rk], n = RANKS[save.rk + 1]; return `<div class="rank"><b>${r[1]}${coins ? `<i class="co">${save.co} coins</i>` : ''}</b>${n ? `<div class="bar" role="img" aria-label="${stars()} of ${n[0]} stars to ${n[1]}"><i style="width:${Math.min(100, (stars() - r[0]) / (n[0] - r[0]) * 100)}%"></i></div><span>${n[0] - stars()} more ${n[0] - stars() === 1 ? 'star' : 'stars'} to ${n[1]}: ${prize(n[2])}</span>` : '<span>Top rank. Every reward is yours.</span>'}</div>`; };
+const rankBar = purse => { const r = RANKS[save.rk], n = RANKS[save.rk + 1]; return `<div class="rank"><b>${r[1]}${purse ? `<i class="co">${coins()} coins</i>` : ''}</b>${n ? `<div class="bar" role="img" aria-label="${stars()} of ${n[0]} stars to ${n[1]}"><i style="width:${Math.min(100, (stars() - r[0]) / (n[0] - r[0]) * 100)}%"></i></div><span>${n[0] - stars()} more ${n[0] - stars() === 1 ? 'star' : 'stars'} to ${n[1]}: ${prize(n[2])}</span>` : '<span>Top rank. Every reward is yours.</span>'}</div>`; };
 let view = '', back = 'title', keep, armed = '';
 const next = () => { const todo = i => open(i) && !save.l[i]; for (let i = save.cu; i < LEVELS.length; i++) if (todo(i)) return i; return LEVELS.findIndex((_, i) => !save.l[i]); }; // carry on from the last level played
-const start = i => { save.cu = i; store(); load(i); close(); };
+const start = i => { save.cu = i; save.ct = Date.now(); store(); load(i); close(); };
 const canSkip = () => !day && cur < LEVELS.length - 1 && !save.l[cur], skipBtn = () => canSkip() ? '<button id="skip">Skip this level<small>You can come back to it for its stars</small></button>' : '';
 const KEYS = [['Arrows', 'Choose or slide a vehicle'], ['Enter', 'Pick up or put down'], ['L', 'Stop traffic'], ['G', 'Drive out'], ['U', 'Undo'], ['H', 'Hint'], ['T', 'Tow truck'], ['R', 'Restart'], ['P', 'Pause']];
 const keyList = () => `<div class="keys"><h3>Keyboard</h3><dl>${KEYS.map(([k, d]) => `<div><dt>${k}</dt><dd>${d}</dd></div>`).join('')}</dl></div>`;
@@ -863,8 +958,10 @@ const VIEWS = {
   levels: () => `<h2>Levels</h2><p>${stars()} of ${LEVELS.length * 3} stars</p>${CHAPTERS.map((c, ci) => { const f = firstOf(ci), n = sizeOf(ci), got = Array.from({ length: n }, (_, i) => save.l[f + i]?.s || 0).reduce((a, b) => a + b, 0); return `<section><h3>${c.name}<span>${got} of ${n * 3} stars</span></h3>${open(f) ? '' : `<button data-chapter="${ci}">Skip to level ${f + 1}</button>`}<div class="lv">${Array.from({ length: n }, (_, j) => { const i = f + j, r = save.l[i]; return open(i) ? `<button data-play="${i}" ${i === cur && !day ? 'data-here' : ''} aria-label="Level ${i + 1}, ${r ? r.s + ' stars, best ' + r.m + ' moves' : 'not finished'}">${i + 1}<span aria-hidden="true">${r ? '★'.repeat(r.s) + '☆'.repeat(3 - r.s) : 'Play'}</span></button>` : `<button class="shut" aria-disabled="true" data-locked="${i}" aria-label="Level ${i + 1}, locked">${i + 1}</button>`; }).join('')}</div></section>`; }).join('')}<div class="foot"><p id="note" role="status"></p><button data-view="back">Back</button></div>`,
   garage: () => { const card = (id, name, cost, pic, on, attr) => { const have = owns(id), rank = typeof cost === 'string'; return `<button class="card" ${attr}="${id}" aria-pressed="${on}" aria-label="${name}, ${on ? 'in use' : have ? 'owned' : rank ? 'reach rank ' + cost : cost + ' coins'}">${pic}<b>${name}</b><span>${on ? 'In use' : have ? 'Use' : rank ? 'Rank: ' + cost : COIN + cost}</span></button>`; };
     return `<h2>Garage</h2><p>${purse()}</p><p>Earn coins from new stars, daily puzzles, achievements and finishing chapters. Nothing here costs real money.</p><h3>Rescue vehicle</h3><div class="cards">${VEHICLES.map(([id, n, c]) => card(id, n, c, id === 'auto' ? '<i class="any">?</i>' : `<img src="${thumb(id)}" alt="">`, save.veh === id, 'data-veh')).join('')}</div><h3>Paint</h3><div class="cards">${PAINTS.map(([id, n, c, p]) => card(id, n, p, `<i class="sw" style="background:${c || 'linear-gradient(90deg,#ffd91c 33%,#1c8ee0 33% 66%,#dc211b 66%)'}"></i>`, save.paint === id, 'data-paint')).join('')}</div><h3>Tow trucks</h3><p>You have ${tows()}. Each one lifts a vehicle out of the way when you are stuck, and is only used up if you finish the level.</p><button id="buytow">Buy a tow truck for ${TOW} coins</button><div class="foot"><p id="note" role="status"></p><button data-view="back">Back</button></div>`; },
-  records: () => `<h2>Records</h2>${rankBar()}<p>${done()} of ${LEVELS.length} levels, ${stars()} of ${LEVELS.length * 3} stars.<br>Daily puzzles done: ${save.d.all}. Best streak: ${save.d.best} ${save.d.best === 1 ? 'day' : 'days'}.</p><p>${done() ? 'Saved on this device only. Your best moves for each level show when you finish it.' : 'Finish a level and your records will show here.'}</p><h3>Achievements<span>${won1()} of ${ACH.length}</span></h3><p>Each one is worth ${PAY.medal} coins.</p>${ACH_GROUPS.map(([g, l]) => `<h4>${g}</h4><ul>${l.map(([id, n, d, val, goal]) => { const on = save.a[id], v = Math.min(goal, val()); return `<li class="${on ? 'on' : ''}">${star(on)}<span><b>${n}${on ? ', earned' : ''}</b>${d}${!on && goal > 1 ? `<i class="prog"><i style="width:${v / goal * 100}%"></i></i><small>${v} of ${goal}</small>` : ''}</span></li>`; }).join('')}</ul>`).join('')}<h3>Ranks</h3><ul>${RANKS.slice(1).map(([s, n, r], i) => `<li class="${save.rk > i ? 'on' : ''}">${star(save.rk > i)}<span><b>${n}, ${s} stars</b>${prize(r)}</span></li>`).join('')}</ul><button data-view="back">Back</button>`,
-  settings: () => `<h2>Settings</h2><label for="vm">Music<input id="vm" type="range" min="0" max="1" step="0.05" value="${save.m}"></label><label for="vs">Sound effects<input id="vs" type="range" min="0" max="1" step="0.05" value="${save.s}"></label><p>${saveOK ? 'Progress saves by itself on this device. Nothing is sent anywhere.' : 'This browser is blocking saves, so progress will be lost when you close the game. Keep the backup code below.'}</p><button data-view="backup">Back up or restore</button><button data-view="back">Back</button>`,
+  records: () => `<h2>Records</h2>${rankBar()}<p>${done()} of ${LEVELS.length} levels, ${stars()} of ${LEVELS.length * 3} stars.<br>Daily puzzles done: ${dailies()}. Best streak: ${bestRun()} ${bestRun() === 1 ? 'day' : 'days'}.</p><p>${done() ? 'Saved on this device only. Your best moves for each level show when you finish it.' : 'Finish a level and your records will show here.'}</p><h3>Achievements<span>${won1()} of ${ACH.length}</span></h3><p>Each one is worth ${PAY.medal} coins.</p>${ACH_GROUPS.map(([g, l]) => `<h4>${g}</h4><ul>${l.map(([id, n, d, val, goal]) => { const on = save.a[id], v = Math.min(goal, val()); return `<li class="${on ? 'on' : ''}">${star(on)}<span><b>${n}${on ? ', earned' : ''}</b>${d}${!on && goal > 1 ? `<i class="prog"><i style="width:${v / goal * 100}%"></i></i><small>${v} of ${goal}</small>` : ''}</span></li>`; }).join('')}</ul>`).join('')}<h3>Ranks</h3><ul>${RANKS.slice(1).map(([s, n, r], i) => `<li class="${save.rk > i ? 'on' : ''}">${star(save.rk > i)}<span><b>${n}, ${s} stars</b>${prize(r)}</span></li>`).join('')}</ul><button data-view="back">Back</button>`,
+  settings: () => `<h2>Settings</h2><label for="vm">Music<input id="vm" type="range" min="0" max="1" step="0.05" value="${save.m}"></label><label for="vs">Sound effects<input id="vs" type="range" min="0" max="1" step="0.05" value="${save.s}"></label><p>${saveOK ? link ? 'Progress saves by itself on this device, then syncs.' : 'Progress saves by itself on this device. Nothing is sent anywhere.' : 'This browser is blocking saves, so progress will be lost when you close the game. Keep the backup code below.'}</p>${canSync ? `<button data-view="sync">Sync between devices<small>${link ? 'On' : 'Off'}</small></button>` : ''}<button data-view="backup">Back up or restore</button><button data-view="back">Back</button>`,
+  sync: () => link ? `<h2>Sync is on</h2><p id="syncState" role="status">${syncText()}</p><p>To link another device, open this screen there and enter this code:</p><p class="code" id="linkCode">${pretty(link.code)}</p><p>Keep it private. Anyone with this code can see and change your progress.</p><button class="main" id="copyLink">Copy code</button><p id="note" role="status"></p><button id="syncNow">Sync now</button><button id="syncOff">Stop syncing on this device</button><button id="syncDelete">Delete the online copy</button><button data-view="settings">Back</button>`
+    : `<h2>Sync between devices</h2><p>Play on your phone, then carry on where you left off on another device. There is no account, and we don’t ask for your name or email.</p><button class="main" id="syncOn">Start syncing</button><p id="note" role="status"></p><h3>Already have a code?</h3><p>Progress from both devices is combined, keeping the best of each.</p><input id="joinCode" aria-label="Sync code" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24"><button id="syncJoin">Link this device</button><p class="fine">A scrambled copy of your progress is kept online until you delete it, or until no device has synced for about 13 months. Only your code can unscramble it.</p><button data-view="settings">Back</button>`,
   backup: () => `<h2>Backup</h2><p>Keep this code somewhere safe. To restore, paste a code over it and press Restore.</p><textarea id="code" aria-label="Backup code" spellcheck="false">${btoa(JSON.stringify(save))}</textarea><p id="note" role="status"></p><div class="row"><button id="copy">Copy code</button><button id="restore">Restore</button></div><button id="wipe">Erase all progress</button><button data-view="settings">Back</button>`,
   pause: () => `<h2>Paused</h2><button class="main" id="resume">Carry on</button><div class="row"><button id="again">Restart level</button><button data-view="levels">Levels</button></div><div class="row"><button data-view="garage">Garage</button><button data-view="settings">Settings</button></div>${skipBtn()}<button data-view="title">Main menu</button>${keyList()}`,
   won: d => `<h2>${day ? 'Daily done!' : d.finished ? `${theme().name} finished!` : 'Out of the jam!'}</h2><div class="stars" role="img" aria-label="${d.s} of 3 stars">${[1, 2, 3].map(i => star(i <= d.s)).join('')}</div><p>${moves} ${moves === 1 ? 'move' : 'moves'}.${day ? '' : ` Your best is ${d.best}.`}${d.s < 3 ? moves <= L.par ? ' Finish without help for three stars.' : ` Three stars needs ${L.par}.` : ''}</p>${d.coins ? `<p class="earn">${COIN}<b>+${d.coins} coins</b> <span>${d.pay.join(', ')}</span></p>` : ''}${medals(d.got)}${d.up.length ? `<div class="gift">${d.up.map(x => `<p>${x}</p>`).join('')}</div>` : day ? '' : rankBar()}${saveOK ? '' : '<p>This browser is blocking saves, so this result will not be kept.</p>'}${day ? `<button class="main" data-view="title">Main menu</button>` : cur < LEVELS.length - 1 ? `<button class="main" data-play="${cur + 1}">Next level</button>` : done() < LEVELS.length ? `<p>That was the last level, but ${LEVELS.length - done()} you skipped ${LEVELS.length - done() === 1 ? 'is' : 'are'} still waiting.</p><button class="main" data-play="${LEVELS.findIndex((_, i) => !save.l[i])}">Play a skipped level</button>` : '<p>That was the last level. The whole town is moving again.</p>'}<div class="row"><button id="again">Play again</button><button data-view="${d.up.length || day ? 'garage' : 'levels'}">${d.up.length || day ? 'Garage' : 'Levels'}</button></div>`,
@@ -905,20 +1002,25 @@ $('panel').addEventListener('change', e => { if (e.target.id === 'vs') sfx.clear
 function garage(kind, id) { // use what you own, or press twice to buy
   const list = kind === 'veh' ? VEHICLES : PAINTS, it = list.find(x => x[0] === id), cost = it[kind === 'veh' ? 2 : 3], at = $('panel').scrollTop, tell = t => { $('note').textContent = t; };
   const redo = t => { dress(); store(); show('garage'); $('panel').scrollTop = at; tell(t); $('panel').querySelector(`[data-${kind}="${id}"]`).focus({ preventScroll: true }); };
-  if (!owns(id)) { if (typeof cost === 'string') return tell(`Reach the rank of ${cost} to unlock ${it[1]}.`); if (save.co < cost) return tell(`${it[1]} costs ${cost} coins. You need ${cost - save.co} more.`); if (armed !== id) { armed = id; return tell(`Press ${it[1]} again to buy it for ${cost} coins.`); } save.co -= cost; save.own.push(id); sfx.clear(); save[kind] = id; announce(award()); return redo(`${it[1]} is yours, and in use.`); }
-  save[kind] = id; redo(`${it[1]} is in use.`);
+  if (!owns(id)) { if (typeof cost === 'string') return tell(`Reach the rank of ${cost} to unlock ${it[1]}.`); if (coins() < cost) return tell(`${it[1]} costs ${cost} coins. You need ${cost - coins()} more.`); if (armed !== id) { armed = id; return tell(`Press ${it[1]} again to buy it for ${cost} coins.`); } save.own.push(id); sfx.clear(); save[kind] = id; save.vt = Date.now(); announce(award()); return redo(`${it[1]} is yours, and in use.`); }
+  save[kind] = id; save.vt = Date.now(); redo(`${it[1]} is in use.`);
 }
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; audio(); sfx.tick(); const note = t => { if ($('note')) $('note').textContent = t; }; // copying finishes later, when this menu may be gone
   if (b.dataset.locked) return note(`Finish level ${b.dataset.locked} first, or skip to the start of a chapter.`); if (b.dataset.play) return start(+b.dataset.play); if (b.dataset.chapter) { const f = firstOf(+b.dataset.chapter); save.sk[f] = 1; return start(f); } if (b.dataset.view) return show(b.dataset.view); if (b.dataset.veh) return garage('veh', b.dataset.veh); if (b.dataset.paint) return garage('paint', b.dataset.paint);
   ({ resume: close, again: restart, skip() { save.sk[cur + 1] = 1; start(cur + 1); }, daily() { loadDaily(); close(); }, un() { undo(); close(); }, retry() { hit = null; marks = []; vel = []; state = 'play'; hv = 0; disp = pos.map((p, i) => p === OUT ? disp[i] : p); bits = []; light = { s: 'green', t: 0 }; cars = []; for (let n = 0; n < 420; n++) traffic(1 / 60); light.t = GREEN; close(); say('Wait for red or stop the traffic. Let the last car clear, then drive out.'); },
-    buytow() { if (save.co < TOW) return note(`A tow truck costs ${TOW} coins. You need ${TOW - save.co} more.`); save.co -= TOW; save.tow++; store(); const at = $('panel').scrollTop; show('garage'); $('panel').scrollTop = at; $('note').textContent = `Bought. You have ${tows()}.`; sfx.clear(); $('buytow').focus({ preventScroll: true }); },
+    buytow() { if (coins() < TOW) return note(`A tow truck costs ${TOW} coins. You need ${TOW - coins()} more.`); add('bought'); store(); const at = $('panel').scrollTop; show('garage'); $('panel').scrollTop = at; $('note').textContent = `Bought. You have ${tows()}.`; sfx.clear(); $('buytow').focus({ preventScroll: true }); },
+    copyLink() { (navigator.clipboard?.writeText(pretty(link.code)) || Promise.reject()).then(() => note('Copied.'), () => note('Copying is blocked here. Write the code down instead.')); },
+    async syncOn() { b.disabled = true; note('Starting…'); const e = await startSync(newCode()); if (e) { b.disabled = false; note(e); } },
+    async syncJoin() { const c = tidy($('joinCode').value); if (c.length !== 16 || [...c].some(x => !CROCK.includes(x))) return note('That code is not complete. It has 16 letters and numbers.'); b.disabled = true; note('Checking…'); const e = await startSync(c, true); if (e) { b.disabled = false; note(e); } },
+    syncNow() { sync(); }, syncOff() { unlink(); note('Sync is off on this device. Your progress here is kept.'); },
+    async syncDelete() { if (armed !== 'del') { armed = 'del'; b.textContent = 'Press again to delete it for every device'; return; } armed = ''; b.disabled = true; try { const r = await call('DELETE', keys || await unlockKeys(link.code)); if (r.status !== 200) throw 0; unlink(); note('Online copy deleted. Your progress is still on this device.'); } catch { b.disabled = false; b.textContent = 'Delete the online copy'; note('Could not delete it. Check your internet and try again.'); } },
     copy() { const t = $('code'); t.select(); (navigator.clipboard?.writeText(t.value) || Promise.reject()).then(() => note('Copied.'), () => note('Copying is blocked here. The code is selected, so use your device’s own copy.')); },
-    restore() { try { const o = clean(JSON.parse(atob($('code').value.trim()))); if (!o) throw 0; save = o; promote(); announce(award()); dress(); store(); vol(); note(`Restored ${done()} levels.`); } catch { note('That code is not complete. Copy the whole code and try again.'); } },
-    wipe() { if (armed !== 'wipe') { armed = 'wipe'; b.textContent = 'Press again to erase everything'; return; } save = fresh(); dress(); store(); vol(); armed = ''; $('code').value = btoa(JSON.stringify(save)); b.textContent = 'Erase all progress'; note('Progress erased.'); } })[b.id]?.();
+    restore() { try { const o = clean(JSON.parse(atob($('code').value.trim()))); if (!o) throw 0; save = o; promote(); announce(award()); dress(); store(); vol(); note(`Restored ${done()} levels.${link ? ' They will be combined with your synced progress.' : ''}`); } catch { note('That code is not complete. Copy the whole code and try again.'); } },
+    wipe() { if (armed !== 'wipe') { armed = 'wipe'; b.textContent = 'Press again to erase everything'; return; } const had = link; if (link) unlink(); save = fresh(); dress(); store(); vol(); armed = ''; $('code').value = btoa(JSON.stringify(save)); b.textContent = 'Erase all progress'; note(had ? 'Progress erased, and sync is off on this device. Your online copy is still there.' : 'Progress erased.'); } })[b.id]?.();
 });
-load(Math.max(0, next())); show('title'); announce(late); size(); requestAnimationFrame(loop);
-if (location.hash === '#selftest') window.jam = { get s() { return { state, moves, pos: [...pos], cur, light: light.s, view, pressed, towed, day: day?.n, co: save.co, tow: tows(), rk: save.rk, drag: !!drag }; }, save: () => save, solve, commit: h => commit(h.i, h.q), ready, range, draw, icon: () => { const a = sprite('ambulance', '', 2).art; return make(512, 512, q => { q.imageSmoothingEnabled = false; box(q, '#565b63', 0, 0, 512, 512); box(q, '#fff', 20, 0, 14, 512); box(q, '#fff', 478, 0, 14, 512); q.globalAlpha = .35; q.fillStyle = '#000'; q.fillRect(172, 60, 200, 420); q.globalAlpha = 1; q.drawImage(a, 144, 32, 224, 448); }).toDataURL(); }, load: i => { load(i); close(); }, L: () => L, R: () => R };
+load(Math.max(0, next())); show('title'); announce(late); size(); sync(); requestAnimationFrame(loop);
+if (location.hash === '#selftest') window.jam = { merge, clean, shared: () => shared(save), sync, get link() { return link; }, get syncing() { return busy; }, get s() { return { state, moves, pos: [...pos], cur, light: light.s, view, pressed, towed, day: day?.n, co: coins(), streak: streak(), bump: tally('bump'), tow: tows(), rk: save.rk, drag: !!drag }; }, save: () => save, solve, commit: h => commit(h.i, h.q), ready, range, draw, icon: () => { const a = sprite('ambulance', '', 2).art; return make(512, 512, q => { q.imageSmoothingEnabled = false; box(q, '#565b63', 0, 0, 512, 512); box(q, '#fff', 20, 0, 14, 512); box(q, '#fff', 478, 0, 14, 512); q.globalAlpha = .35; q.fillStyle = '#000'; q.fillRect(172, 60, 200, 420); q.globalAlpha = 1; q.drawImage(a, 144, 32, 224, 448); }).toDataURL(); }, load: i => { load(i); close(); }, L: () => L, R: () => R };
 
 }</script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script></body></html>
