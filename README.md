@@ -12,6 +12,10 @@ Open the link once while online, then add it to the Home Screen:
 - iPhone: Share > Add to Home Screen
 - Android: browser menu > Install app
 
+## Keyboard
+
+Arrows choose a vehicle or slide it, Enter picks it up or puts it down, L stops traffic, G drives out, U undoes, H gives a hint, T calls a tow truck, R restarts and P pauses.
+
 ## Change it
 
 | File | What it holds |
