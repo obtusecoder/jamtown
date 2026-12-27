@@ -883,7 +883,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 // ---------- Sync between devices (optional) ----------
 // A 16-character code links devices. It never leaves the device: it makes both the address of the online copy and the key that
 // scrambles it, so whoever runs the server can read neither. The server only keeps the latest scrambled copy (server/index.js).
-const SYNC_URL = "", LINK = 'jamtown.sync', CROCK = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', canSync = !!SYNC_URL && !!globalThis.crypto?.subtle;
+const SYNC_URL = "https://jamtown.cloudflare-reshape017.workers.dev", LINK = 'jamtown.sync', CROCK = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', canSync = !!SYNC_URL && !!globalThis.crypto?.subtle;
 let link = null, keys = null, rev = -1, sent = '', busy = false, again = false, packed = null, syncState = '', timer = 0;
 const tidy = t => t.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'), pretty = c => c.match(/.{4}/g).join('-');
 const stable = v => Array.isArray(v) ? '[' + v.map(stable).join() + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join() + '}' : JSON.stringify(v);
